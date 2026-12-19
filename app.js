@@ -3,7 +3,8 @@
   'use strict';
   var KEY = 'qrcccd.guests.v1';
   var SYNC_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbwqGuVVJBGzIMuILpXwJjKJIJc45KHEAqGo6I8zjYdveuMth0S8QZSc_jq8AmjTFiG0XQ/exec'; // địa chỉ Apps Script (điền sau khi triển khai)
-  var KEEP_MS = 7 * 864e5;   // tự xoá khách sau 7 ngày
+  // Chỉ giữ 7 ngày theo lịch: hôm nay + 6 ngày trước (khách thêm trước 0 giờ của ngày thứ 7 bị xoá)
+  function keepFrom() { var d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() - 6 * 864e5; }
   var U = null, TEMPLATE = null;
   var guests = load();
   var dirty = loadObj('qrcccd.dirty'), tombs = loadObj('qrcccd.tombs');
@@ -16,7 +17,7 @@
     var now = Date.now(), d = loadObj('qrcccd.dirty');
     l.forEach(function (g) { if (!g.created) { g.created = now; g.u = now; d[g.id] = 1; } });
     localStorage.setItem('qrcccd.dirty', JSON.stringify(d));
-    return l.filter(function (g) { return g.created >= now - KEEP_MS; });
+    return l.filter(function (g) { return g.created >= keepFrom(); });
   }
   function loadObj(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
   function persist() {
@@ -467,8 +468,10 @@
     var s = String(key), d = new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
     var dd = s.slice(6, 8) + '/' + s.slice(4, 6);
     var t = Core.parseDMY(Core.fmtDate(new Date())), diff = Math.round((d - t) / 864e5);
-    var name = diff === 0 ? 'Hôm nay' : diff === -1 ? 'Hôm qua' : diff === 1 ? 'Ngày mai' : WD[d.getDay()];
-    return name + ' ' + dd;
+    if (diff === 0) return 'Hôm nay ' + dd;
+    if (diff === -1) return 'Hôm qua ' + dd;
+    if (diff === 1) return 'Ngày mai ' + dd;
+    return WD[d.getDay()] + ', ' + dd + '/' + s.slice(0, 4);
   }
   function render() {
     if (!U) return;
@@ -652,7 +655,7 @@
   }
   function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms == null ? 800 : ms); }
   function purgeOld() {
-    var lim = Date.now() - KEEP_MS, before = guests.length;
+    var lim = keepFrom(), before = guests.length;
     guests = guests.filter(function (g) { return !g.created || g.created >= lim; });
     if (guests.length !== before) { persist(); renderSafe(); }
   }
@@ -728,7 +731,7 @@
   window.addEventListener('online', function () { scheduleSync(100); setTimeout(kickQueue, 600); });
   setInterval(function () { if (document.visibilityState === 'visible') sync(); }, 20000);
   var lastDay = todayKey();
-  setInterval(function () { var t = todayKey(); if (t !== lastDay) { lastDay = t; renderSafe(); } }, 60000); // qua ngày mới → thu gọn ngày cũ
+  setInterval(function () { var t = todayKey(); if (t !== lastDay) { lastDay = t; purgeOld(); renderSafe(); } }, 60000); // qua ngày mới → thu gọn ngày cũ
   scheduleSync(500);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
