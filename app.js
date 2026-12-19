@@ -138,15 +138,15 @@
     files.reduce(function (p, file, idx) {
       return p.then(function () {
         var pre = files.length > 1 ? 'Ảnh ' + (idx + 1) + '/' + files.length + ': ' : '';
-        toast(pre + 'Đang tìm mã QR…', 120000);
+        toast(pre + (useAI ? 'Đang chuẩn bị ảnh…' : 'Đang tìm mã QR…'), 120000);
         return loadImage(file).then(function (img) {
-          var text = qrFromImage(img), qrCccd = '';
+          // Đã cài đồng bộ: gửi thẳng cho Claude, không dò QR trong ảnh (ảnh chụp hầu như không đọc được QR)
+          var text = useAI ? null : qrFromImage(img), qrCccd = '';
           if (text) {
             var r = addFromText(text);
             if (r.ok) { ok++; qrCccd = r.g.cccd; } else if (r.dup) { dup++; qrCccd = (Core.parseQR(text) || {}).cccd; } else text = null;
           }
           if (useAI) {
-            // Có thể có nhiều thẻ trong ảnh → luôn nhờ Claude đọc (thẻ đã có từ QR sẽ được bỏ qua)
             var rid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
             return IDB.put(rid, shrink(img, 1600, 0.85)).then(function () {
               var q = getQ(); q.push({ rid: rid, t: Date.now(), qr: qrCccd || '', st: 'queued', tries: 0 }); setQ(q); queued++;
