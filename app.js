@@ -13,11 +13,8 @@
   var rank = {};
   var NEW_MS = 30 * 60000;
   function batchStart() { return +localStorage.getItem('qrcccd.batch') || 0; }
-  function newBatch() { localStorage.setItem('qrcccd.batch', String(Date.now())); seen = {}; localStorage.removeItem('qrcccd.seen'); rank = {}; }
-  // Khách đã bấm Thu gọn = đã xem xong → không còn là "vừa thêm"
-  var seen = (function () { try { return JSON.parse(localStorage.getItem('qrcccd.seen')) || {}; } catch (e) { return {}; } })();
-  function markSeen(id) { seen[id] = 1; localStorage.setItem('qrcccd.seen', JSON.stringify(seen)); }
-  function isNew(g) { var b = batchStart(); return b && Date.now() - b < NEW_MS && (g.created || 0) >= b && !g.exported && !seen[g.id]; }
+  function newBatch() { localStorage.setItem('qrcccd.batch', String(Date.now())); rank = {}; }
+  function isNew(g) { var b = batchStart(); return b && Date.now() - b < NEW_MS && (g.created || 0) >= b && !g.exported; }
   function tier(g) {
     if (g.exported) return 3;
     if (isNew(g)) return 0;
@@ -563,15 +560,12 @@
     var x = guestOf(e.target); if (!x) return;
     var okk = e.target.getAttribute('data-ok');
     if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
-    if (e.target.closest('.sum')) {
-      if (x.el.classList.contains('open')) { delete openIds[x.g.id]; markSeen(x.g.id); resort(); render(); } // thu gọn bằng cách bấm tên → cũng sắp lại
-      else { openIds[x.g.id] = true; x.el.classList.add('open'); }
-    }
+    if (e.target.closest('.sum')) { openIds[x.g.id] = !openIds[x.g.id]; x.el.classList.toggle('open'); }
     else if (e.target.classList.contains('fold')) {
-      delete openIds[x.g.id];
-      var y0 = x.el.getBoundingClientRect().top;
-      markSeen(x.g.id); resort(); render(); // sắp lại: khách đã đủ thông tin xuống dưới
-      if (y0 < 70) window.scrollBy({ top: y0 - 70 }); // giữ tầm nhìn quanh chỗ vừa sửa
+      // Thu gọn: giữ nguyên thứ tự danh sách, chỉ đóng thẻ và đưa dòng tên khách về tầm nhìn
+      delete openIds[x.g.id]; x.el.classList.remove('open');
+      var top = x.el.getBoundingClientRect().top;
+      if (top < 70) window.scrollBy({ top: top - 70, behavior: 'smooth' });
     }
     else if (e.target.classList.contains('del')) {
       if (confirm('Xoá khách ' + (x.g.name || '') + '?')) { removeGuest(x.g.id); save(); render(); }
