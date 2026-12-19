@@ -122,6 +122,17 @@
     return h + '</div>';
   }
 
+  // Ký hiệu nguồn nhập: QR / ảnh / tay (nét mảnh, màu xám)
+  var SRC_ICON = {
+    qr: ['Nhập bằng mã QR', '<rect x="1.5" y="1.5" width="5" height="5" rx="1"/><rect x="9.5" y="1.5" width="5" height="5" rx="1"/><rect x="1.5" y="9.5" width="5" height="5" rx="1"/><path d="M9.5 9.5h2v2h-2zM12.5 12.5h2v2h-2zM12.5 9.5h2M9.5 12.5v2"/>'],
+    img: ['Nhập bằng ảnh', '<rect x="1.5" y="2.5" width="13" height="11" rx="2"/><circle cx="5.5" cy="6.5" r="1.3"/><path d="M2 12l4-4 3 3 2-2 3.5 3.5"/>'],
+    tay: ['Nhập tay', '<path d="M10.5 2.5l3 3L6 13H3v-3z"/><path d="M9 4l3 3"/>']
+  };
+  function srcIcon(g) {
+    var k = g.src === 'qr' ? 'qr' : (g.src === 'ai' || g.src === 'ocr') ? 'img' : 'tay', ic = SRC_ICON[k];
+    return '<svg class="si" viewBox="0 0 16 16" aria-label="' + ic[0] + '"><title>' + ic[0] + '</title>' + ic[1] + '</svg>';
+  }
+
   function addFromText(text) {
     var q = Core.parseQR(text);
     if (!q) return { ok: false, msg: 'Mã QR này không phải của thẻ căn cước' };
@@ -521,7 +532,7 @@
   }
   function cardHTML(g, i) {
     var h = '<div class="card' + (openIds[g.id] ? ' open' : '') + '" id="c-' + g.id + '" data-id="' + g.id + '">';
-    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="rm"></span><span class="nw">Mới</span><span class="xp">Đã xuất</span><span class="badge"></span></div><div class="det">';
+    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nmr">' + srcIcon(g) + '<div class="nm"></div></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="rm"></span><span class="nw">Mới</span><span class="xp">Đã xuất</span><span class="badge"></span></div><div class="det">';
     if (g.thumb) h += '<img class="thumb" src="' + g.thumb + '" alt="Ảnh thẻ">';
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
