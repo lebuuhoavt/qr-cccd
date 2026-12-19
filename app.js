@@ -106,6 +106,22 @@
   }
   function hhmm(t) { var d = new Date(t), p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + p(d.getDate()) + '/' + p(d.getMonth() + 1); }
 
+  // ---------- Số đêm ----------
+  function nightsOf(g) {
+    var a = Core.parseDMY(g.arrive), l = Core.parseDMY(g.leave);
+    if (!a || !l) return 0;
+    var n = Math.round((l - a) / 864e5); return n > 0 ? n : 0;
+  }
+  function setNights(g, n) {
+    var a = Core.parseDMY(g.arrive); if (!a) return false;
+    g.leave = Core.fmtDate(new Date(a.getFullYear(), a.getMonth(), a.getDate() + n)); return true;
+  }
+  function nightChips(cls, cur) {
+    var h = '<div class="nts">';
+    for (var i = 1; i <= 5; i++) h += '<button type="button" class="' + cls + (cur === i ? ' on' : '') + '" data-n="' + i + '">' + i + ' đêm</button>';
+    return h + '</div>';
+  }
+
   function addFromText(text) {
     var q = Core.parseQR(text);
     if (!q) return { ok: false, msg: 'Mã QR này không phải của thẻ căn cước' };
@@ -510,7 +526,7 @@
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
       var f = FIELDS[j];
-      if (pairs[f[0]]) { h += '<div class="row2">' + fieldHTML(g, f) + fieldHTML(g, FIELDS[++j]) + '</div>'; }
+      if (pairs[f[0]]) { h += '<div class="row2">' + fieldHTML(g, f) + fieldHTML(g, FIELDS[++j]) + '</div>'; if (f[0] === 'arrive') h += nightChips('nt', nightsOf(g)); }
       else h += fieldHTML(g, f);
     }
     if (g.rawAddress) h += '<div class="raw">Địa chỉ trên thẻ: ' + esc(g.rawAddress) + '</div>';
@@ -523,7 +539,9 @@
     el.classList.toggle('exp', !!g.exported);
     el.classList.toggle('isnew', !!isNew(g));
     el.querySelector('.nm').textContent = g.name || '(chưa có tên)';
-    el.querySelector('.sub').textContent = (g.cccd || '—') + ' · ' + (g.arrive || '?').slice(0, 5) + '→' + (g.leave || '?').slice(0, 5) + '';
+    var nn = nightsOf(g);
+    el.querySelector('.sub').textContent = (g.cccd || '—') + ' · ' + (g.arrive || '?').slice(0, 5) + '→' + (g.leave || '?').slice(0, 5) + (nn ? ' · ' + nn + ' đêm' : '');
+    el.querySelectorAll('.nt').forEach(function (b) { b.classList.toggle('on', +b.getAttribute('data-n') === nn); });
     var b = el.querySelector('.badge'); b.textContent = n ? n + ' ô đỏ' : 'Đủ'; b.classList.toggle('r', n > 0);
     var noRoom = !String(g.room || '').trim();
     el.classList.toggle('noroom', noRoom);
@@ -577,7 +595,12 @@
       h += '<div class="day' + (old ? ' old' : '') + (open ? ' open' : '') + '" data-day="' + k + '"><div class="dayh">' +
         (old ? '<span class="car">' + (open ? '▼' : '▶') + '</span>' : '') +
         '<b>' + esc(dayTitle(k, today)) + '</b><span class="dc">' + gs.length + ' khách' + (done ? ' · ' + (done === gs.length ? 'đã xuất hết' : done + ' đã xuất') : '') + '</span></div>';
-      gs.forEach(function (g) { h += cardHTML(g, n++); view.push(g); });
+      var byN = {};
+      gs.forEach(function (g) { var nn = nightsOf(g); (byN[nn] = byN[nn] || []).push(g); });
+      Object.keys(byN).map(Number).sort(function (a, b) { return (a || 99) - (b || 99); }).forEach(function (nn) {
+        h += '<div class="nh">' + (nn ? nn + ' đêm' : 'Chưa rõ số đêm') + ' · ' + byN[nn].length + ' khách</div>';
+        byN[nn].forEach(function (g) { h += cardHTML(g, n++); view.push(g); });
+      });
       h += '</div>';
     });
     list.innerHTML = h;
@@ -587,6 +610,9 @@
   function updSel() {
     var n = Object.keys(sel).length, b = $('#btnClear'), all = $('#pickAll');
     b.textContent = n ? 'Xoá ' + n + ' khách đã chọn' : 'Xoá danh sách';
+    var bk = $('#bulk'); bk.hidden = !n; $('#bulkN').textContent = 'Sửa ' + n + ' khách đã chọn';
+    if (!n) { bulkN = 0; $('#bulkRoom').value = ''; bk.querySelectorAll('.bnt').forEach(function (x) { x.classList.remove('on'); }); }
+    document.body.style.paddingBottom = (document.querySelector('footer').offsetHeight + 16) + 'px';
     if (all) { all.checked = n > 0 && n === guests.length; all.indeterminate = n > 0 && n < guests.length; }
   }
   var pendingRender = false;
@@ -617,14 +643,21 @@
     var dh = e.target.closest('.day.old .dayh');
     if (dh) { var dk = dh.parentNode.getAttribute('data-day'); openDays[dk] = !openDays[dk]; render(); return; }
     var x = guestOf(e.target); if (!x) return;
+    if (e.target.classList.contains('nt')) {
+      if (!setNights(x.g, +e.target.getAttribute('data-n'))) return toast('Chọn ngày đến trước');
+      delete x.g.exported; touch(x.g); save();
+      var li = x.el.querySelector('input[data-k="leave"]'); if (li) li.value = toISO(x.g.leave);
+      refreshCard(x.el, x.g); return;
+    }
     var okk = e.target.getAttribute('data-ok');
     if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
     if (e.target.closest('.sum')) { openIds[x.g.id] = !openIds[x.g.id]; x.el.classList.toggle('open'); }
     else if (e.target.classList.contains('fold')) {
       // Thu gọn: giữ nguyên thứ tự danh sách, chỉ đóng thẻ và đưa dòng tên khách về tầm nhìn
-      delete openIds[x.g.id]; x.el.classList.remove('open');
-      var top = x.el.getBoundingClientRect().top;
-      if (top < 70) window.scrollBy({ top: top - 70, behavior: 'smooth' });
+      delete openIds[x.g.id];
+      var id = x.g.id; render(); // xếp lại vào đúng nhóm số đêm (thứ tự trong nhóm giữ nguyên)
+      var ne = document.getElementById('c-' + id);
+      if (ne) { var top = ne.getBoundingClientRect().top; if (top < 70 || top > innerHeight - 160) ne.scrollIntoView({ block: 'center' }); }
     }
     else if (e.target.classList.contains('del')) {
       if (confirm('Xoá khách ' + (x.g.name || '') + '?')) { removeGuest(x.g.id); save(); render(); }
@@ -648,6 +681,28 @@
   }
   $('#list').addEventListener('input', onEdit);
   $('#list').addEventListener('change', onEdit);
+
+  // ---------- Sửa hàng loạt (số đêm, số phòng) ----------
+  var bulkN = 0;
+  $('#bulkNights').innerHTML = nightChips('bnt', 0);
+  $('#bulkNights').addEventListener('click', function (e) {
+    var b = e.target.closest('.bnt'); if (!b) return;
+    var n = +b.getAttribute('data-n'); bulkN = bulkN === n ? 0 : n;
+    this.querySelectorAll('.bnt').forEach(function (x) { x.classList.toggle('on', +x.getAttribute('data-n') === bulkN); });
+  });
+  $('#bulkApply').onclick = function () {
+    var room = $('#bulkRoom').value.trim(), ids = Object.keys(sel);
+    if (!bulkN && !room) return toast('Chọn số đêm hoặc nhập số phòng');
+    var noDate = 0;
+    guests.forEach(function (g) {
+      if (!sel[g.id]) return;
+      if (bulkN && !setNights(g, bulkN)) noDate++;
+      if (room) g.room = room;
+      delete g.exported; touch(g);
+    });
+    sel = {}; save(); resort(); render(); // tự xếp lại theo nhóm số đêm
+    toast('Đã sửa ' + ids.length + ' khách' + (noDate ? ' (' + noDate + ' khách chưa có ngày đến nên chưa đổi số đêm)' : ''), 4000);
+  };
 
   // ---------- Xuất Excel ----------
   function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()); }

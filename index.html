@@ -30,8 +30,15 @@
 <main id="list"><p class="empty">Chưa có khách. Bấm <b>Quét mã QR</b> hoặc <b>Chọn ảnh</b> thẻ căn cước.</p></main>
 
 <footer>
-  <button id="btnClear" class="small danger">Xoá danh sách</button>
-  <button id="btnExport" class="primary">⬇️ Xuất Excel</button>
+  <div id="bulk" hidden>
+    <div class="bh"><b id="bulkN">Sửa khách đã chọn</b><span>ô để trống = không đổi</span></div>
+    <div id="bulkNights"></div>
+    <div class="br"><input id="bulkRoom" inputmode="numeric" autocomplete="off" placeholder="Số phòng"><button id="bulkApply" class="primary">Áp dụng</button></div>
+  </div>
+  <div class="fb">
+    <button id="btnClear" class="small danger">Xoá danh sách</button>
+    <button id="btnExport" class="primary">⬇️ Xuất Excel</button>
+  </div>
 </footer>
 
 <div id="scanner" hidden>

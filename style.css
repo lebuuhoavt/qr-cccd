@@ -32,8 +32,9 @@ button, label.big { font: inherit; border: 1px solid var(--bd); background: #fff
 .raw { font-size: 12px; color: var(--mut); margin-top: 10px; background: #f6f8fa; padding: 6px 8px; border-radius: 8px; }
 .fold { margin-top: 14px; width: 100%; font-weight: 600; color: var(--pri-d); background: var(--pri-l); border-color: #ecd7a0; }
 .del { margin-top: 8px; width: 100%; color: var(--red); }
-footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--bd); }
-footer .primary { flex: 1; font-size: 17px; }
+footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--bd); }
+footer .fb { display: flex; gap: 10px; }
+footer .fb .primary { flex: 1; font-size: 17px; }
 #scanner { position: fixed; inset: 0; background: #000; z-index: 20; }
 #scanner video { width: 100%; height: 100%; object-fit: cover; }
 .frame { position: absolute; left: 50%; top: 45%; width: 70vmin; height: 70vmin; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); }
@@ -90,3 +91,18 @@ footer .primary { flex: 1; font-size: 17px; }
 .card.isnew.bad { border-color: var(--red); box-shadow: none; }
 .dayh b { color: var(--ink); }
 .day.old .dayh b { color: var(--mut); }
+
+/* Số đêm */
+.nts { display: flex; gap: 6px; margin-top: 8px; }
+.nts button { flex: 1; padding: 8px 0; font-size: 13px; border-radius: 10px; color: var(--mut); }
+.nts button.on { background: var(--pri); border-color: #d9a93a; color: var(--ink); font-weight: 700; }
+.nh { font-size: 12px; font-weight: 700; color: var(--pri-d); text-transform: uppercase; letter-spacing: .4px; margin: 4px 6px 6px; }
+.day.old:not(.open) .nh { display: none; }
+/* Thanh sửa hàng loạt */
+#bulk { border-bottom: 1px dashed var(--bd); padding-bottom: 10px; }
+#bulk .bh { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
+#bulk .bh span { font-size: 12px; color: var(--mut); }
+#bulk .nts { margin-top: 6px; }
+#bulk .br { display: flex; gap: 8px; margin-top: 8px; }
+#bulk .br input { flex: 1; font: inherit; padding: 10px 12px; border: 1px solid var(--bd); border-radius: 12px; min-width: 0; }
+#bulk .br .primary { flex: none; padding: 10px 20px; }
