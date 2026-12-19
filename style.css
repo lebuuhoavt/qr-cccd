@@ -69,3 +69,16 @@ footer .primary { flex: 1; font-size: 17px; }
 .rm { display: none; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #e6f4ea; color: #137333; flex: none; }
 .card:not(.noroom) .rm { display: inline-block; }
 .f.grn input { border-color: #81c995; background: #e6f4ea; color: #137333; font-weight: 700; }
+
+/* Nhóm theo ngày đến */
+.dayh { display: flex; align-items: baseline; gap: 8px; padding: 10px 4px 8px; font-size: 15px; color: #1f2937; }
+.dayh .dc { font-size: 13px; color: var(--mut); }
+.dayh .car { font-size: 11px; color: var(--mut); width: 12px; }
+.day.old .dayh { cursor: pointer; color: var(--mut); -webkit-tap-highlight-color: transparent; }
+.day.old:not(.open) .card { display: none; }
+.day.old .card { opacity: .55; }
+.day.old .card.open { opacity: 1; }
+/* Đã xuất Excel */
+.xp { display: none; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #e8eaed; color: #5f6368; flex: none; }
+.card.exp .xp { display: inline-block; }
+.card.exp .badge { display: none; }

@@ -7,7 +7,7 @@
   var U = null, TEMPLATE = null;
   var guests = load();
   var dirty = loadObj('qrcccd.dirty'), tombs = loadObj('qrcccd.tombs');
-  var openIds = {}, sel = {};
+  var openIds = {}, sel = {}, openDays = {}, view = [];
   var $ = function (s) { return document.querySelector(s); };
 
   // ---------- Dữ liệu ----------
@@ -426,7 +426,7 @@
   }
   function cardHTML(g, i) {
     var h = '<div class="card' + (openIds[g.id] ? ' open' : '') + '" id="c-' + g.id + '" data-id="' + g.id + '">';
-    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="rm"></span><span class="badge"></span></div><div class="det">';
+    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="rm"></span><span class="xp">Đã xuất</span><span class="badge"></span></div><div class="det">';
     if (g.thumb) h += '<img class="thumb" src="' + g.thumb + '" alt="Ảnh thẻ">';
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
@@ -441,6 +441,7 @@
   function refreshCard(el, g) {
     var p = Core.problems(g, U), n = Object.keys(p).length;
     el.classList.toggle('bad', n > 0);
+    el.classList.toggle('exp', !!g.exported);
     el.querySelector('.nm').textContent = g.name || '(chưa có tên)';
     el.querySelector('.sub').textContent = (g.cccd || '—') + ' · ' + (g.arrive || '?').slice(0, 5) + '→' + (g.leave || '?').slice(0, 5) + '';
     var b = el.querySelector('.badge'); b.textContent = n ? n + ' ô đỏ' : 'Đủ'; b.classList.toggle('r', n > 0);
@@ -457,15 +458,46 @@
       }
     });
   }
+  // Ngày dạng số yyyymmdd để so sánh; khách nhóm theo NGÀY ĐẾN
+  function dayKey(dmy) { var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dmy || ''); return m ? +(m[3] + m[2] + m[1]) : 0; }
+  function todayKey() { return dayKey(Core.fmtDate(new Date())); }
+  var WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  function dayTitle(key, today) {
+    if (!key) return 'Chưa có ngày đến';
+    var s = String(key), d = new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+    var dd = s.slice(6, 8) + '/' + s.slice(4, 6);
+    var t = Core.parseDMY(Core.fmtDate(new Date())), diff = Math.round((d - t) / 864e5);
+    var name = diff === 0 ? 'Hôm nay' : diff === -1 ? 'Hôm qua' : diff === 1 ? 'Ngày mai' : WD[d.getDay()];
+    return name + ' ' + dd;
+  }
   function render() {
     if (!U) return;
-    var list = $('#list');
+    var list = $('#list'), today = todayKey();
     $('#count').textContent = guests.length + ' khách';
-    $('#btnExport').textContent = '⬇️ Xuất Excel' + (guests.length ? ' (' + guests.length + ')' : '');
-    if (!guests.length) { sel = {}; updSel(); list.innerHTML = '<p class="empty">Chưa có khách. Bấm <b>Quét mã QR</b> hoặc <b>Chọn ảnh</b> thẻ căn cước.</p>'; return; }
+    var notYet = guests.filter(function (g) { return !g.exported; }).length;
+    $('#btnExport').textContent = '⬇️ Xuất Excel' + (notYet ? ' (' + notYet + ')' : '');
+    if (!guests.length) { sel = {}; view = []; updSel(); list.innerHTML = '<p class="empty">Chưa có khách. Bấm <b>Quét mã QR</b> hoặc <b>Chọn ảnh</b> thẻ căn cước.</p>'; return; }
     Object.keys(sel).forEach(function (id) { if (!guests.some(function (g) { return g.id === id; })) delete sel[id]; });
-    list.innerHTML = '<label class="pickall"><input type="checkbox" id="pickAll"><span></span> Chọn tất cả</label>' + guests.map(cardHTML).join('');
-    list.querySelectorAll('.card').forEach(function (el, i) { refreshCard(el, guests[i]); });
+    // nhóm: hôm nay & tương lai trước, rồi các ngày cũ (mới → cũ)
+    var groups = {};
+    guests.forEach(function (g) { var k = dayKey(g.arrive); (groups[k] = groups[k] || []).push(g); });
+    var keys = Object.keys(groups).map(Number).sort(function (x, y) {
+      var ox = x >= today ? 0 : 1, oy = y >= today ? 0 : 1;
+      return ox !== oy ? ox - oy : (ox === 0 ? x - y : y - x);
+    });
+    var h = '<label class="pickall"><input type="checkbox" id="pickAll"><span></span> Chọn tất cả</label>', n = 0;
+    view = [];
+    keys.forEach(function (k) {
+      var gs = groups[k], old = k && k < today, open = old ? !!openDays[k] : true;
+      var done = gs.filter(function (g) { return g.exported; }).length;
+      h += '<div class="day' + (old ? ' old' : '') + (open ? ' open' : '') + '" data-day="' + k + '"><div class="dayh">' +
+        (old ? '<span class="car">' + (open ? '▼' : '▶') + '</span>' : '') +
+        '<b>' + esc(dayTitle(k, today)) + '</b><span class="dc">' + gs.length + ' khách' + (done ? ' · ' + (done === gs.length ? 'đã xuất hết' : done + ' đã xuất') : '') + '</span></div>';
+      gs.forEach(function (g) { h += cardHTML(g, n++); view.push(g); });
+      h += '</div>';
+    });
+    list.innerHTML = h;
+    list.querySelectorAll('.card').forEach(function (el, i) { refreshCard(el, view[i]); });
     updSel();
   }
   function updSel() {
@@ -498,6 +530,8 @@
   });
   $('#list').addEventListener('click', function (e) {
     if (e.target.closest('.pick, .pickall')) return; // ô tick: chỉ chọn, không mở thẻ
+    var dh = e.target.closest('.day.old .dayh');
+    if (dh) { var dk = dh.parentNode.getAttribute('data-day'); openDays[dk] = !openDays[dk]; render(); return; }
     var x = guestOf(e.target); if (!x) return;
     var okk = e.target.getAttribute('data-ok');
     if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
@@ -519,6 +553,7 @@
     if (k === 'dob' && /^\d{8}$/.test(v)) { v = v.slice(0, 2) + '/' + v.slice(2, 4) + '/' + v.slice(4); e.target.value = v; }
     if (k === 'name' && e.type === 'change') { v = v.trim().replace(/\s+/g, ' ').toLocaleUpperCase('vi'); e.target.value = v; }
     if (k === 'cccd') v = v.replace(/\D/g, '');
+    if (x.g[k] !== v && x.g.exported) { delete x.g.exported; setTimeout(renderSafe, 0); } // sửa sau khi xuất → cần xuất lại
     x.g[k] = v;
     if (k === 'province' && e.type === 'change') {
       x.g.ward = ''; x.g.wardOptions = [];
@@ -534,10 +569,19 @@
   $('#btnExport').onclick = function () {
     if (!guests.length) return toast('Chưa có khách nào');
     var NL = String.fromCharCode(10), label = {};
+    // Chọn khách để xuất: đã tick → các khách đã tick; không tick → khách CHƯA xuất
+    var ids = Object.keys(sel), list;
+    if (ids.length) list = view.filter(function (g) { return sel[g.id]; });
+    else {
+      list = view.filter(function (g) { return !g.exported; });
+      if (!list.length) { toast('Tất cả khách đã xuất rồi. Muốn xuất lại: tick chọn khách rồi bấm Xuất Excel.', 6000); return; }
+      var oldN = list.filter(function (g) { return dayKey(g.arrive) && dayKey(g.arrive) < todayKey(); }).length;
+      if (oldN && !confirm('Có ' + oldN + ' khách của NGÀY CŨ chưa xuất, sẽ được xuất chung.' + NL + 'Vẫn tiếp tục?')) return;
+    }
     FIELDS.forEach(function (f) { label[f[0]] = f[1].replace(/ \(.*\)$/, ''); });
     var bad = [], noRoom = [];
-    guests.forEach(function (g, i) {
-      var who = (i + 1) + '. ' + (g.name || '(chưa có tên)');
+    list.forEach(function (g) {
+      var who = (view.indexOf(g) + 1) + '. ' + (g.name || '(chưa có tên)');
       var ks = Object.keys(Core.problems(g, U));
       if (ks.length) bad.push('• ' + who + ': ' + ks.map(function (k) { return label[k] || k; }).join(', '));
       if (!String(g.room || '').trim()) noRoom.push('• ' + who);
@@ -548,19 +592,25 @@
       if (noRoom.length) msg += 'CHƯA CÓ SỐ PHÒNG (' + noRoom.length + ' khách):' + NL + noRoom.join(NL) + NL + NL;
       if (!confirm(msg + 'Vẫn xuất file?')) return;
     }
-    Core.buildXlsx(JSZip, TEMPLATE, guests, U).then(function (bytes) {
+    Core.buildXlsx(JSZip, TEMPLATE, list, U).then(function (bytes) {
       var name = 'tblt_vn_import_' + stamp() + '.xlsx';
       var type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       var file = new File([bytes], name, { type: type });
-      showExport(file);
+      showExport(file, list);
     }).catch(function (e) { toast('Lỗi tạo file: ' + e.message, 6000); });
   };
-  function showExport(file) {
+  function markExported(list) {
+    var t = Date.now();
+    list.forEach(function (g) { g.exported = t; touch(g); });
+    sel = {}; save(); render();
+    toast('Đã đánh dấu ' + list.length + ' khách "Đã xuất"');
+  }
+  function showExport(file, list) {
     var box = document.createElement('div');
     box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:flex;align-items:flex-end';
     var canShare = navigator.canShare && navigator.canShare({ files: [file] });
     box.innerHTML = '<div style="background:#fff;width:100%;padding:18px 16px calc(18px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0">' +
-      '<div style="font-weight:700;margin-bottom:4px">Đã tạo file Excel</div><div style="font-size:13px;color:#667085;margin-bottom:14px">' + esc(file.name) + '</div>' +
+      '<div style="font-weight:700;margin-bottom:4px">Đã tạo file Excel (' + list.length + ' khách)</div><div style="font-size:13px;color:#667085;margin-bottom:14px">' + esc(file.name) + '</div>' +
       (canShare ? '<button id="xShare" class="primary" style="width:100%;margin-bottom:8px;padding:14px">Gửi file (Zalo, Mail, AirDrop…)</button>' : '') +
       '<button id="xDown" style="width:100%;margin-bottom:8px;padding:14px">Lưu vào máy (Tệp)</button>' +
       '<button id="xClose" style="width:100%;padding:12px;border:none;color:#667085">Đóng</button></div>';
@@ -568,12 +618,12 @@
     var close = function () { box.remove(); };
     box.querySelector('#xClose').onclick = close;
     if (canShare) box.querySelector('#xShare').onclick = function () {
-      navigator.share({ files: [file], title: file.name }).then(close).catch(function (e) { if (e.name !== 'AbortError') toast('Không gửi được: ' + e.message); });
+      navigator.share({ files: [file], title: file.name }).then(function () { close(); markExported(list); }).catch(function (e) { if (e.name !== 'AbortError') toast('Không gửi được: ' + e.message); });
     };
     box.querySelector('#xDown').onclick = function () {
       var url = URL.createObjectURL(file), a = document.createElement('a');
       a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 10000); close();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000); close(); markExported(list);
     };
   }
 
@@ -677,6 +727,8 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { scheduleSync(100); setTimeout(kickQueue, 600); } });
   window.addEventListener('online', function () { scheduleSync(100); setTimeout(kickQueue, 600); });
   setInterval(function () { if (document.visibilityState === 'visible') sync(); }, 20000);
+  var lastDay = todayKey();
+  setInterval(function () { var t = todayKey(); if (t !== lastDay) { lastDay = t; renderSafe(); } }, 60000); // qua ngày mới → thu gọn ngày cũ
   scheduleSync(500);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
