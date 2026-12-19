@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QR CCCD – Khai báo lưu trú</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="QR CCCD">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0f5c8c">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>QR CCCD <small>Khai báo lưu trú</small></h1>
+  <div id="count">0 khách</div>
+</header>
+
+<section class="actions">
+  <button id="btnScan" class="big primary">📷 Quét mã QR</button>
+  <label class="big" id="btnPhoto">🖼️ Chọn ảnh
+    <input type="file" id="fileInput" accept="image/*" multiple hidden>
+  </label>
+  <button id="btnManual" class="small">＋ Nhập tay</button>
+</section>
+
+<main id="list"><p class="empty">Chưa có khách. Bấm <b>Quét mã QR</b> hoặc <b>Chọn ảnh</b> thẻ căn cước.</p></main>
+
+<footer>
+  <button id="btnClear" class="small danger">Xoá danh sách</button>
+  <button id="btnExport" class="primary">⬇️ Xuất Excel</button>
+</footer>
+
+<div id="scanner" hidden>
+  <video id="video" playsinline muted></video>
+  <div class="frame"></div>
+  <div class="scanTop"><span id="scanMsg">Đưa mã QR trên thẻ vào khung</span></div>
+  <div class="scanBottom">
+    <span id="scanAdded">Đã thêm: 0</span>
+    <button id="btnCloseScan" class="primary">Xong</button>
+  </div>
+</div>
+
+<div id="toast" hidden></div>
+<canvas id="cv" hidden></canvas>
+
+<script src="vendor/jsQR.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
