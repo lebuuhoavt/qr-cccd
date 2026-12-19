@@ -426,7 +426,7 @@
       else h += fieldHTML(g, f);
     }
     if (g.rawAddress) h += '<div class="raw">Địa chỉ trên thẻ: ' + esc(g.rawAddress) + '</div>';
-    h += '<button class="del">Xoá khách này</button></div></div>';
+    h += '<button class="fold">▲ Thu gọn</button><button class="del">Xoá khách này</button></div></div>';
     return h;
   }
   function refreshCard(el, g) {
@@ -489,6 +489,11 @@
     var okk = e.target.getAttribute('data-ok');
     if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
     if (e.target.closest('.sum')) { openIds[x.g.id] = !openIds[x.g.id]; x.el.classList.toggle('open'); }
+    else if (e.target.classList.contains('fold')) {
+      delete openIds[x.g.id]; x.el.classList.remove('open');
+      var top = x.el.getBoundingClientRect().top;
+      if (top < 70) window.scrollBy({ top: top - 70, behavior: 'smooth' }); // đưa dòng tên khách về trong tầm nhìn
+    }
     else if (e.target.classList.contains('del')) {
       if (confirm('Xoá khách ' + (x.g.name || '') + '?')) { removeGuest(x.g.id); save(); render(); }
     }

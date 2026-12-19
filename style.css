@@ -30,7 +30,8 @@ button, label.big { font: inherit; border: 1px solid var(--bd); background: #fff
 .f .msg { font-size: 12px; color: var(--red); margin-top: 2px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .raw { font-size: 12px; color: var(--mut); margin-top: 10px; background: #f6f8fa; padding: 6px 8px; border-radius: 8px; }
-.del { margin-top: 12px; width: 100%; color: var(--red); }
+.fold { margin-top: 14px; width: 100%; font-weight: 600; color: var(--pri); background: #e7eef5; border-color: #c9d8e6; }
+.del { margin-top: 8px; width: 100%; color: var(--red); }
 footer { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--bd); }
 footer .primary { flex: 1; font-size: 17px; }
 #scanner { position: fixed; inset: 0; background: #000; z-index: 20; }
