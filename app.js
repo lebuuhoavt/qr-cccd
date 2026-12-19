@@ -74,11 +74,43 @@
   }
 
   // ---------- Thêm khách ----------
+  // ---------- Chống trùng (chỉ xét trong 48 giờ) ----------
+  var DUP_MS = 48 * 3600e3;
+  // Khách trùng = cùng số CCCD, thêm trong 48 giờ qua, và còn trong lượt ở đó
+  function checkDup(cccd, name) {
+    if (!cccd) return { kind: 'new' };
+    var lim = Date.now() - DUP_MS, today = todayKey(), NL = String.fromCharCode(10);
+    var old = guests.filter(function (x) { return x.cccd === cccd && (x.created || 0) >= lim; })
+      .sort(function (a, b) { return (b.created || 0) - (a.created || 0); })[0];
+    if (!old) return { kind: 'new' };
+    var arr = dayKey(old.arrive), lv = dayKey(old.leave), addedToday = dayKey(Core.fmtDate(new Date(old.created || 0))) === today;
+    if ((lv && lv > today) || arr === today || addedToday) return { kind: 'dup', old: old }; // đang ở
+    if (lv && lv < today) return { kind: 'new', back: true, old: old };                    // đã trả phòng → lượt mới
+    var ok = confirm((name || old.name) + ' đã đăng ký ' + (old.arrive || '?').slice(0, 5) + ' → ' + (old.leave || '?').slice(0, 5) + '.' + NL +
+      'Thêm LƯỢT LƯU TRÚ MỚI từ hôm nay?' + NL + '(Huỷ = coi là trùng, không thêm)');
+    return ok ? { kind: 'new', back: true, old: old } : { kind: 'dup', old: old };
+  }
+  // Dấu vân tay ảnh đã gửi (48 giờ)
+  var IKEY = 'qrcccd.imgs';
+  function getImgs() {
+    var m; try { m = JSON.parse(localStorage.getItem(IKEY)) || {}; } catch (e) { m = {}; }
+    var lim = Date.now() - DUP_MS; Object.keys(m).forEach(function (h) { if (m[h].t < lim) delete m[h]; });
+    return m;
+  }
+  function setImg(h, fn) { var m = getImgs(); m[h] = m[h] || { t: Date.now(), names: [] }; fn(m[h]); localStorage.setItem(IKEY, JSON.stringify(m)); }
+  function hashFile(file) {
+    if (!(window.crypto && crypto.subtle && file.arrayBuffer)) return Promise.resolve('');
+    return file.arrayBuffer().then(function (b) { return crypto.subtle.digest('SHA-256', b); }).then(function (d) {
+      return Array.prototype.map.call(new Uint8Array(d), function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('').slice(0, 32);
+    }).catch(function () { return ''; });
+  }
+  function hhmm(t) { var d = new Date(t), p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getHours()) + ':' + p(d.getMinutes()) + ' ' + p(d.getDate()) + '/' + p(d.getMonth() + 1); }
+
   function addFromText(text) {
     var q = Core.parseQR(text);
     if (!q) return { ok: false, msg: 'Mã QR này không phải của thẻ căn cước' };
-    var dup = guests.some(function (g) { return g.cccd === q.cccd; });
-    if (dup) return { ok: false, dup: true, msg: 'Đã có trong danh sách: ' + q.name };
+    var d = checkDup(q.cccd, q.name);
+    if (d.kind === 'dup') return { ok: false, dup: true, msg: 'Đã có trong danh sách: ' + q.name };
     var g = Core.guestFromQR(q, U, new Date());
     touch(g); guests.push(g); save();
     return { ok: true, g: g, msg: 'Đã thêm: ' + g.name };
@@ -153,8 +185,28 @@
     if (!files.length || !U) return;
     newBatch();
     var c = syncCfg(), useAI = !!(c.url && c.key);
-    var ok = 0, ocr = 0, fail = [], dup = 0, queued = 0;
-    files.reduce(function (p, file, idx) {
+    var ok = 0, ocr = 0, fail = [], dup = 0, queued = 0, hashes = [];
+    (useAI ? Promise.all(files.map(hashFile)) : Promise.resolve([])).then(function (hs) {
+      hashes = hs;
+      if (!useAI) return;
+      var m = getImgs(), seenNow = {}, old = [], keep = [], keepH = [];
+      files.forEach(function (f, i) {
+        var h = hs[i];
+        if (h && seenNow[h]) { sess.skip++; return; } // chọn 2 lần cùng 1 ảnh
+        if (h) seenNow[h] = 1;
+        if (h && m[h]) old.push({ i: i, r: m[h] });
+        keep.push(f); keepH.push(h);
+      });
+      if (old.length) {
+        var NL = String.fromCharCode(10);
+        var msg = old.length + ' ảnh đã gửi cho Claude trong 48 giờ qua:' + NL + old.slice(0, 6).map(function (o) {
+          return '• lúc ' + hhmm(o.r.t) + (o.r.names.length ? ': ' + o.r.names.join(', ') : '');
+        }).join(NL) + (old.length > 6 ? NL + '…' : '') + NL + NL + 'GỬI LẠI để đọc lại (tốn tiền)?' + NL + '(Huỷ = bỏ qua các ảnh này)';
+        if (confirm(msg)) old.forEach(function (o) { var j = keep.indexOf(files[o.i]); if (j >= 0) keepH[j] = keepH[j] + '-' + Date.now().toString(36); });
+        else old.forEach(function (o) { var j = keep.indexOf(files[o.i]); if (j >= 0) { keep.splice(j, 1); keepH.splice(j, 1); sess.skip++; } });
+      }
+      files = keep; hashes = keepH;
+    }).then(function () { return files.reduce(function (p, file, idx) {
       return p.then(function () {
         var pre = files.length > 1 ? 'Ảnh ' + (idx + 1) + '/' + files.length + ': ' : '';
         toast(pre + (useAI ? 'Đang chuẩn bị ảnh…' : 'Đang tìm mã QR…'), 120000);
@@ -166,25 +218,28 @@
             if (r.ok) { ok++; qrCccd = r.g.cccd; } else if (r.dup) { dup++; qrCccd = (Core.parseQR(text) || {}).cccd; } else text = null;
           }
           if (useAI) {
-            var rid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+            // rid theo dấu vân tay ảnh → máy chủ trả kết quả cũ nếu ảnh đã đọc (kể cả từ máy khác), không tốn tiền
+            var h = hashes[idx] || '', rid = h ? 'h' + h : 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+            if (h) setImg(h.split('-')[0], function (r) { r.t = Date.now(); r.names = []; });
             return IDB.put(rid, shrink(img, 1600, 0.85)).then(function () {
-              var q = getQ(); q.push({ rid: rid, t: Date.now(), qr: qrCccd || '', st: 'queued', tries: 0 }); setQ(q); queued++;
+              var q = getQ(); q.push({ rid: rid, h: h.split('-')[0], t: Date.now(), qr: qrCccd || '', st: 'queued', tries: 0 }); setQ(q); queued++;
             });
           }
           if (text) return;
           return OCR.readCard(img, function (msg) { toast(pre + msg, 120000); }).then(function (res) {
             var g = Core.guestFromOCR(res.parsed, U, new Date(), res.extra);
             if (!g.cccd && !g.name) { fail.push(file.name); return; }
-            if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { dup++; return; }
+            if (checkDup(g.cccd, g.name).kind === 'dup') { dup++; return; }
             g.thumb = res.thumb; g.ocrText = res.lines.join(' | ');
             touch(g); guests.push(g); ocr++; save();
           });
         }).catch(function (err) { console.error(err); fail.push(file.name); });
       });
-    }, Promise.resolve()).then(function () {
+    }, Promise.resolve()); }).then(function () {
       render();
       sess.qr += ok; sess.dup += dup; sess.fail += fail.length;
       if (queued) { kickQueue(); return; }
+      if (useAI) { finishSess(); return; }
       var parts = [];
       if (ok) parts.push(ok + ' khách từ mã QR');
       if (ocr) parts.push(ocr + ' khách đọc từ chữ (xem kỹ ô đỏ)');
@@ -226,7 +281,7 @@
   function setQ(q) { localStorage.setItem(QKEY, JSON.stringify(q)); }
   function updQ(rid, fn) { var q = getQ(); q.forEach(function (x) { if (x.rid === rid) fn(x); }); setQ(q); }
   function dropQ(rid) { setQ(getQ().filter(function (x) { return x.rid !== rid; })); IDB.del(rid).catch(function () {}); }
-  function newSess() { return { qr: 0, ai: 0, dup: 0, room: 0, fail: 0, err: '' }; }
+  function newSess() { return { qr: 0, ai: 0, dup: 0, room: 0, back: 0, skip: 0, fail: 0, err: '' }; }
   var sess = newSess(), qBusy = false, qTimer = null, wakeLock = null;
   var SENT_WAIT = 7 * 60000; // quá 7 phút chưa có kết quả → gửi lại (máy chủ trả kết quả cũ nếu đã đọc)
 
@@ -296,14 +351,15 @@
     if (!cards) { sess.err = 'Apps Script chưa cập nhật bản đọc ảnh'; sess.fail++; dropQ(rid); return Promise.resolve(); }
     return IDB.get(rid).then(function (data) { return data ? loadImage(data) : null; }).catch(function () { return null; }).then(function (img) {
       if (!getQ().some(function (x) { return x.rid === rid; })) return; // xử lý song song đã xong trước
-      var got = 0;
+      var got = 0, names = [];
       cards.forEach(function (k) {
         var r = mapCard(k, img, res.model);
         var g = Core.guestFromOCR(r.parsed, U, new Date(item.t), r.extra);
         if (!g.cccd && !g.name) return;
         got++;
         if (g.cccd && g.cccd === item.qr) return; // chính thẻ đã đọc bằng QR
-        var old = g.cccd ? guests.filter(function (x) { return x.cccd === g.cccd; })[0] : null;
+        var d = checkDup(g.cccd, g.name), old = d.kind === 'dup' ? d.old : null;
+        if (d.back) sess.back++;
         if (old) {
           // khách đã có: nếu ảnh này có thẻ phòng mà khách chưa có số phòng → điền vào
           var rm = String(k.room || '').replace(/[^0-9A-Za-z]/g, '');
@@ -314,9 +370,10 @@
         var room = String(k.room || '').replace(/[^0-9A-Za-z]/g, '');
         if (room) g.room = room;
         if (r.addrUnsure && g.detail) { g.warn.detail = 'Claude chưa chắc địa chỉ — so với ảnh'; g.ocrVals.detail = g.detail; }
-        touch(g); guests.push(g); sess.ai++;
+        touch(g); guests.push(g); sess.ai++; names.push(g.name);
       });
       if (!got && !item.qr) sess.fail++;
+      if (item.h) setImg(item.h, function (r) { r.names = r.names.concat(names); });
       dropQ(rid); save(); renderSafe();
     });
   }
@@ -326,10 +383,12 @@
     if (s.qr) parts.push(s.qr + ' khách từ mã QR');
     if (s.ai) parts.push(s.ai + ' khách do Claude đọc (xem ô đỏ)');
     if (s.room) parts.push('điền số phòng cho ' + s.room + ' khách đã có');
+    if (s.back) parts.push(s.back + ' khách quay lại (lượt mới)');
     if (s.dup) parts.push(s.dup + ' trùng');
+    if (s.skip) parts.push('bỏ qua ' + s.skip + ' ảnh đã gửi');
     if (s.fail) parts.push(s.fail + ' ảnh không đọc được');
     if (s.err) parts.push('Claude lỗi: ' + s.err);
-    if (parts.length) toast('Đã thêm: ' + parts.join(', '), s.fail || s.err ? 7000 : 4000);
+    if (parts.length) { var msg = parts.join(', '); toast((s.qr || s.ai ? 'Đã thêm: ' + msg : msg.charAt(0).toUpperCase() + msg.slice(1)), s.fail || s.err ? 7000 : 4000); }
   }
   function mapCard(k, img, model) {
     var uns = k.unsure || [];
