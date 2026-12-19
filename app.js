@@ -130,7 +130,7 @@
   $('#fileInput').onchange = function (e) {
     var files = Array.prototype.slice.call(e.target.files || []); e.target.value = '';
     if (!files.length || !U) return;
-    var ok = 0, ocr = 0, fail = [], dup = 0;
+    var ok = 0, ocr = 0, ai = 0, fail = [], dup = 0, aiErr = '';
     files.reduce(function (p, file, idx) {
       return p.then(function () {
         var pre = files.length > 1 ? 'Ảnh ' + (idx + 1) + '/' + files.length + ': ' : '';
@@ -142,13 +142,24 @@
             if (r.ok) ok++; else if (r.dup) dup++; else fail.push(file.name);
             return;
           }
-          // Không có QR đọc được → đọc chữ trên ảnh
-          return OCR.readCard(img, function (msg) { toast(pre + msg, 120000); }).then(function (res) {
+          // Không có QR đọc được → nhờ Claude đọc (nếu đã cài đồng bộ), lỗi thì đọc chữ trên máy
+          var c = syncCfg();
+          var read = c.url && c.key && navigator.onLine
+            ? (toast(pre + 'Đang gửi ảnh cho Claude đọc…', 120000), aiRead(img, c).catch(function (err) {
+                aiErr = err.message; console.warn(err);
+                return OCR.readCard(img, function (msg) { toast(pre + msg, 120000); });
+              }))
+            : OCR.readCard(img, function (msg) { toast(pre + msg, 120000); });
+          return read.then(function (res) {
             var g = Core.guestFromOCR(res.parsed, U, new Date(), res.extra);
             if (!g.cccd && !g.name) { fail.push(file.name); return; }
             if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { dup++; return; }
             g.thumb = res.thumb; g.ocrText = res.lines.join(' | ');
-            touch(g); guests.push(g); ocr++; openIds[g.id] = true;
+            if (res.ai) {
+              g.src = 'ai'; ai++;
+              if (res.addrUnsure && g.detail) { g.warn.detail = 'Claude chưa chắc địa chỉ — so với ảnh'; g.ocrVals.detail = g.detail; }
+            } else ocr++;
+            touch(g); guests.push(g); openIds[g.id] = true;
             save();
           });
         }).catch(function (err) { console.error(err); fail.push(file.name); });
@@ -157,12 +168,44 @@
       render();
       var parts = [];
       if (ok) parts.push(ok + ' khách từ mã QR');
+      if (ai) parts.push(ai + ' khách do Claude đọc (xem ô đỏ)');
       if (ocr) parts.push(ocr + ' khách đọc từ chữ (xem kỹ ô đỏ)');
+      if (aiErr) parts.push('Claude lỗi: ' + aiErr);
       if (dup) parts.push(dup + ' trùng');
       if (fail.length) parts.push(fail.length + ' ảnh không đọc được');
-      toast(parts.length ? 'Đã thêm: ' + parts.join(', ') : 'Không đọc được ảnh', ocr || fail.length ? 6000 : 3000);
+      toast(parts.length ? 'Đã thêm: ' + parts.join(', ') : 'Không đọc được ảnh', ocr || ai || fail.length || aiErr ? 7000 : 3000);
     });
   };
+  // Thu nhỏ ảnh về cạnh dài ≤ max, trả dataURL JPEG
+  function shrink(img, max, q) {
+    var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, s = Math.min(1, max / Math.max(W, H));
+    var cv = document.createElement('canvas'); cv.width = Math.round(W * s); cv.height = Math.round(H * s);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', q);
+  }
+  var AI_LOAI = { CCCD: '1 - Thẻ CCCD', CAN_CUOC: '8 - Thẻ Căn Cước', CMND: '2 - Thẻ CMND', VNEID: '1 - Thẻ CCCD', KHAC: '1 - Thẻ CCCD' };
+  function aiRead(img, c) {
+    return fetch(c.url, { method: 'POST', body: JSON.stringify({ key: c.key, action: 'read', image: shrink(img, 1600, 0.85) }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res.error) throw new Error(res.error);
+        if (!res.card) throw new Error('Apps Script chưa cập nhật bản đọc ảnh');
+        var k = res.card;
+        if (k.is_id_card === false) throw new Error('ảnh không phải giấy tờ tùy thân');
+        var uns = k.unsure || [];
+        var cccd = String(k.cccd || '').replace(/\D/g, '');
+        var parsed = {
+          name: String(k.name || '').trim().toUpperCase(), nameUnsure: uns.indexOf('name') >= 0,
+          dob: Core.parseDMY(k.dob || '') ? k.dob : '', gender: k.gender === 'Nam' ? 'M - Nam' : (k.gender === 'Nữ' ? 'F - Nữ' : ''),
+          cccd: cccd, address: String(k.address || '').trim(), loai: AI_LOAI[k.loai] || '1 - Thẻ CCCD'
+        };
+        if (!parsed.gender && /^\d{12}$/.test(cccd)) { parsed.gender = +cccd[3] % 2 ? 'F - Nữ' : 'M - Nam'; parsed.genderGuess = true; }
+        var extra = { cccdUnsure: uns.indexOf('cccd') >= 0, dobUnsure: uns.indexOf('dob') >= 0 };
+        var thumb = '';
+        [[900, 0.72], [760, 0.65], [640, 0.6], [520, 0.55], [420, 0.5]].some(function (o) { thumb = shrink(img, o[0], o[1]); return thumb.length <= 45000; });
+        return { parsed: parsed, extra: extra, thumb: thumb, lines: ['Claude: ' + (res.model || '')], ai: true, addrUnsure: uns.indexOf('address') >= 0 };
+      });
+  }
   function loadImage(file) {
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), img = new Image();
