@@ -13,8 +13,11 @@
   var rank = {};
   var NEW_MS = 30 * 60000;
   function batchStart() { return +localStorage.getItem('qrcccd.batch') || 0; }
-  function newBatch() { localStorage.setItem('qrcccd.batch', String(Date.now())); rank = {}; }
-  function isNew(g) { var b = batchStart(); return b && Date.now() - b < NEW_MS && (g.created || 0) >= b && !g.exported; }
+  function newBatch() { localStorage.setItem('qrcccd.batch', String(Date.now())); seen = {}; localStorage.removeItem('qrcccd.seen'); rank = {}; }
+  // Khách đã bấm Thu gọn = đã xem xong → không còn là "vừa thêm"
+  var seen = (function () { try { return JSON.parse(localStorage.getItem('qrcccd.seen')) || {}; } catch (e) { return {}; } })();
+  function markSeen(id) { seen[id] = 1; localStorage.setItem('qrcccd.seen', JSON.stringify(seen)); }
+  function isNew(g) { var b = batchStart(); return b && Date.now() - b < NEW_MS && (g.created || 0) >= b && !g.exported && !seen[g.id]; }
   function tier(g) {
     if (g.exported) return 3;
     if (isNew(g)) return 0;
@@ -560,11 +563,14 @@
     var x = guestOf(e.target); if (!x) return;
     var okk = e.target.getAttribute('data-ok');
     if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
-    if (e.target.closest('.sum')) { openIds[x.g.id] = !openIds[x.g.id]; x.el.classList.toggle('open'); }
+    if (e.target.closest('.sum')) {
+      if (x.el.classList.contains('open')) { delete openIds[x.g.id]; markSeen(x.g.id); resort(); render(); } // thu gọn bằng cách bấm tên → cũng sắp lại
+      else { openIds[x.g.id] = true; x.el.classList.add('open'); }
+    }
     else if (e.target.classList.contains('fold')) {
       delete openIds[x.g.id];
       var y0 = x.el.getBoundingClientRect().top;
-      resort(); render(); // sắp lại: khách đã đủ thông tin xuống dưới
+      markSeen(x.g.id); resort(); render(); // sắp lại: khách đã đủ thông tin xuống dưới
       if (y0 < 70) window.scrollBy({ top: y0 - 70 }); // giữ tầm nhìn quanh chỗ vừa sửa
     }
     else if (e.target.classList.contains('del')) {
