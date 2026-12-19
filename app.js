@@ -207,7 +207,7 @@
   function setQ(q) { localStorage.setItem(QKEY, JSON.stringify(q)); }
   function updQ(rid, fn) { var q = getQ(); q.forEach(function (x) { if (x.rid === rid) fn(x); }); setQ(q); }
   function dropQ(rid) { setQ(getQ().filter(function (x) { return x.rid !== rid; })); IDB.del(rid).catch(function () {}); }
-  function newSess() { return { qr: 0, ai: 0, dup: 0, fail: 0, err: '' }; }
+  function newSess() { return { qr: 0, ai: 0, dup: 0, room: 0, fail: 0, err: '' }; }
   var sess = newSess(), qBusy = false, qTimer = null, wakeLock = null;
   var SENT_WAIT = 7 * 60000; // quá 7 phút chưa có kết quả → gửi lại (máy chủ trả kết quả cũ nếu đã đọc)
 
@@ -284,8 +284,16 @@
         if (!g.cccd && !g.name) return;
         got++;
         if (g.cccd && g.cccd === item.qr) return; // chính thẻ đã đọc bằng QR
-        if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { sess.dup++; return; }
+        var old = g.cccd ? guests.filter(function (x) { return x.cccd === g.cccd; })[0] : null;
+        if (old) {
+          // khách đã có: nếu ảnh này có thẻ phòng mà khách chưa có số phòng → điền vào
+          var rm = String(k.room || '').replace(/[^0-9A-Za-z]/g, '');
+          if (rm && !String(old.room || '').trim()) { old.room = rm; touch(old); sess.room++; } else sess.dup++;
+          return;
+        }
         g.thumb = r.thumb; g.ocrText = 'Claude: ' + (res.model || ''); g.src = 'ai';
+        var room = String(k.room || '').replace(/[^0-9A-Za-z]/g, '');
+        if (room) g.room = room;
         if (r.addrUnsure && g.detail) { g.warn.detail = 'Claude chưa chắc địa chỉ — so với ảnh'; g.ocrVals.detail = g.detail; }
         touch(g); guests.push(g); sess.ai++;
       });
@@ -298,6 +306,7 @@
     sess = newSess();
     if (s.qr) parts.push(s.qr + ' khách từ mã QR');
     if (s.ai) parts.push(s.ai + ' khách do Claude đọc (xem ô đỏ)');
+    if (s.room) parts.push('điền số phòng cho ' + s.room + ' khách đã có');
     if (s.dup) parts.push(s.dup + ' trùng');
     if (s.fail) parts.push(s.fail + ' ảnh không đọc được');
     if (s.err) parts.push('Claude lỗi: ' + s.err);

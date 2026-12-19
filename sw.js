@@ -1,5 +1,5 @@
 // Ưu tiên mạng (luôn lấy bản mới), mất mạng thì dùng bản đã lưu
-var CACHE = 'qrcccd-v16';
+var CACHE = 'qrcccd-v17';
 self.addEventListener('install', function (e) { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', function (e) {
