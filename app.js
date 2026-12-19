@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var KEY = 'qrcccd.guests.v1';
-  var SYNC_URL_DEFAULT = ''; // địa chỉ Apps Script (điền sau khi triển khai)
+  var SYNC_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbwqGuVVJBGzIMuILpXwJjKJIJc45KHEAqGo6I8zjYdveuMth0S8QZSc_jq8AmjTFiG0XQ/exec'; // địa chỉ Apps Script (điền sau khi triển khai)
   var KEEP_MS = 7 * 864e5;   // tự xoá khách sau 7 ngày
   var U = null, TEMPLATE = null;
   var guests = load();
