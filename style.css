@@ -127,3 +127,8 @@ footer .fb .primary { flex: 1; font-size: 17px; }
 .nmr { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .nmr .nm { min-width: 0; }
 .si { width: 13px; height: 13px; flex: none; fill: none; stroke: #8f887a; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Tiêu đề: biểu tượng QR + Scan Check-in */
+h1 { display: flex; align-items: center; gap: 9px; }
+h1 .logo { width: 30px; height: 30px; flex: none; color: var(--pri); }
+h1 span { display: block; }
