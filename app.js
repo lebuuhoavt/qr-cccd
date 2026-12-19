@@ -158,7 +158,7 @@
             if (!g.cccd && !g.name) { fail.push(file.name); return; }
             if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { dup++; return; }
             g.thumb = res.thumb; g.ocrText = res.lines.join(' | ');
-            touch(g); guests.push(g); ocr++; openIds[g.id] = true; save();
+            touch(g); guests.push(g); ocr++; save();
           });
         }).catch(function (err) { console.error(err); fail.push(file.name); });
       });
@@ -287,7 +287,7 @@
         if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { sess.dup++; return; }
         g.thumb = r.thumb; g.ocrText = 'Claude: ' + (res.model || ''); g.src = 'ai';
         if (r.addrUnsure && g.detail) { g.warn.detail = 'Claude chưa chắc địa chỉ — so với ảnh'; g.ocrVals.detail = g.detail; }
-        touch(g); guests.push(g); openIds[g.id] = true; sess.ai++;
+        touch(g); guests.push(g); sess.ai++;
       });
       if (!got && !item.qr) sess.fail++;
       dropQ(rid); save(); renderSafe();
