@@ -14,7 +14,7 @@
     fetch('data/units.json').then(function (r) { return r.json(); }),
     fetch('template/tblt_vn_import.xlsx').then(function (r) { return r.arrayBuffer(); })
   ]).then(function (x) {
-    U = x[0]; TEMPLATE = x[1];
+    U = x[0]; TEMPLATE = x[1]; window.UNITS = U;
     U.provinces.sort(function (a, b) { return a[0].split(' - ')[1].localeCompare(b[0].split(' - ')[1], 'vi'); });
     Object.keys(U.wards).forEach(function (c) { U.wards[c].sort(function (a, b) { return a[0].split(' - ')[1].localeCompare(b[0].split(' - ')[1], 'vi'); }); });
     render();
@@ -112,22 +112,37 @@
   $('#fileInput').onchange = function (e) {
     var files = Array.prototype.slice.call(e.target.files || []); e.target.value = '';
     if (!files.length || !U) return;
-    var ok = 0, fail = [], dup = 0;
-    toast('Đang đọc ' + files.length + ' ảnh…', 60000);
-    files.reduce(function (p, file) {
+    var ok = 0, ocr = 0, fail = [], dup = 0;
+    files.reduce(function (p, file, idx) {
       return p.then(function () {
-        return qrFromFile(file).then(function (text) {
-          if (!text) { fail.push(file.name); return; }
-          var r = addFromText(text);
-          if (r.ok) ok++; else if (r.dup) dup++; else fail.push(file.name);
-        });
+        var pre = files.length > 1 ? 'Ảnh ' + (idx + 1) + '/' + files.length + ': ' : '';
+        toast(pre + 'Đang tìm mã QR…', 120000);
+        return loadImage(file).then(function (img) {
+          var text = qrFromImage(img);
+          if (text) {
+            var r = addFromText(text);
+            if (r.ok) ok++; else if (r.dup) dup++; else fail.push(file.name);
+            return;
+          }
+          // Không có QR đọc được → đọc chữ trên ảnh
+          return OCR.readCard(img, function (msg) { toast(pre + msg, 120000); }).then(function (res) {
+            var g = Core.guestFromOCR(res.parsed, U, new Date(), res.extra);
+            if (!g.cccd && !g.name) { fail.push(file.name); return; }
+            if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { dup++; return; }
+            g.thumb = res.thumb; g.ocrText = res.lines.join(' | ');
+            guests.push(g); ocr++; openIds[g.id] = true;
+            try { save(); } catch (err) { delete g.thumb; save(); }
+          });
+        }).catch(function (err) { console.error(err); fail.push(file.name); });
       });
     }, Promise.resolve()).then(function () {
       render();
-      var msg = 'Đã thêm ' + ok + ' khách';
-      if (dup) msg += ', ' + dup + ' trùng';
-      if (fail.length) msg += '. ' + fail.length + ' ảnh không đọc được mã QR — chụp lại rõ mã QR hoặc bấm Nhập tay';
-      toast(msg, fail.length ? 7000 : 3000);
+      var parts = [];
+      if (ok) parts.push(ok + ' khách từ mã QR');
+      if (ocr) parts.push(ocr + ' khách đọc từ chữ (xem kỹ ô đỏ)');
+      if (dup) parts.push(dup + ' trùng');
+      if (fail.length) parts.push(fail.length + ' ảnh không đọc được');
+      toast(parts.length ? 'Đã thêm: ' + parts.join(', ') : 'Không đọc được ảnh', ocr || fail.length ? 6000 : 3000);
     });
   };
   function loadImage(file) {
@@ -138,26 +153,24 @@
       img.src = url;
     });
   }
-  function qrFromFile(file) {
-    return loadImage(file).then(function (img) {
-      var W = img.naturalWidth, H = img.naturalHeight;
-      // vùng thử: cả ảnh, nửa phải, góc trên phải (vị trí QR trên mặt trước thẻ), nửa trên
-      var regions = [[0, 0, 1, 1], [0.5, 0, 0.5, 1], [0.45, 0, 0.55, 0.6], [0, 0, 1, 0.6], [0.6, 0, 0.4, 0.45]];
-      var sizes = [1200, 2000, 2800];
-      var cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
-      for (var si = 0; si < sizes.length; si++) {
-        for (var ri = 0; ri < regions.length; ri++) {
-          var r = regions[ri], sw = W * r[2], sh = H * r[3];
-          var scale = Math.min(1, sizes[si] / Math.max(sw, sh));
-          if (si > 0 && scale === 1 && Math.max(sw, sh) <= sizes[si - 1]) continue; // đã thử ở cỡ gốc
-          cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
-          ctx.drawImage(img, W * r[0], H * r[1], sw, sh, 0, 0, cv.width, cv.height);
-          var t = decodeQR(ctx, cv.width, cv.height, si === sizes.length - 1 ? 'attemptBoth' : 'dontInvert');
-          if (t && Core.parseQR(t)) return t;
-        }
+  function qrFromImage(img) {
+    var W = img.naturalWidth, H = img.naturalHeight;
+    // vùng thử: cả ảnh, nửa phải, góc trên phải (vị trí QR trên mặt trước thẻ), nửa trên
+    var regions = [[0, 0, 1, 1], [0.5, 0, 0.5, 1], [0.45, 0, 0.55, 0.6], [0, 0, 1, 0.6], [0.6, 0, 0.4, 0.45]];
+    var sizes = [1200, 2000, 2800];
+    var cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    for (var si = 0; si < sizes.length; si++) {
+      for (var ri = 0; ri < regions.length; ri++) {
+        var r = regions[ri], sw = W * r[2], sh = H * r[3];
+        var scale = Math.min(1, sizes[si] / Math.max(sw, sh));
+        if (si > 0 && scale === 1 && Math.max(sw, sh) <= sizes[si - 1]) continue; // đã thử ở cỡ gốc
+        cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
+        ctx.drawImage(img, W * r[0], H * r[1], sw, sh, 0, 0, cv.width, cv.height);
+        var t = decodeQR(ctx, cv.width, cv.height, si === sizes.length - 1 ? 'attemptBoth' : 'dontInvert');
+        if (t && Core.parseQR(t)) return t;
       }
-      return null;
-    }).catch(function () { return null; });
+    }
+    return null;
   }
 
   // ---------- Nhập tay ----------
@@ -211,6 +224,7 @@
   function cardHTML(g, i) {
     var h = '<div class="card' + (openIds[g.id] ? ' open' : '') + '" id="c-' + g.id + '" data-id="' + g.id + '">';
     h += '<div class="sum"><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="badge"></span></div><div class="det">';
+    if (g.thumb) h += '<img class="thumb" src="' + g.thumb + '" alt="Ảnh thẻ">';
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
       var f = FIELDS[j];
@@ -229,7 +243,11 @@
     var b = el.querySelector('.badge'); b.textContent = n ? n + ' ô đỏ' : 'Đủ'; b.classList.toggle('r', n > 0);
     el.querySelectorAll('.f').forEach(function (f) {
       var k = f.getAttribute('data-f');
-      f.classList.toggle('err', !!p[k]); f.querySelector('.msg').textContent = p[k] || '';
+      f.classList.toggle('err', !!p[k]);
+      var m = f.querySelector('.msg'); m.textContent = p[k] || '';
+      if (p[k] && g.warn && g.warn[k] && g.ocrVals && g[k] === g.ocrVals[k] && g[k]) {
+        var bt = document.createElement('button'); bt.className = 'okbtn'; bt.textContent = '✓ Đúng rồi'; bt.setAttribute('data-ok', k); m.appendChild(bt);
+      }
     });
   }
   function render() {
@@ -245,6 +263,8 @@
 
   $('#list').addEventListener('click', function (e) {
     var x = guestOf(e.target); if (!x) return;
+    var okk = e.target.getAttribute('data-ok');
+    if (okk) { delete x.g.warn[okk]; save(); refreshCard(x.el, x.g); return; }
     if (e.target.closest('.sum')) { openIds[x.g.id] = !openIds[x.g.id]; x.el.classList.toggle('open'); }
     else if (e.target.classList.contains('del')) {
       if (confirm('Xoá khách ' + (x.g.name || '') + '?')) { guests.splice(x.i, 1); save(); render(); }

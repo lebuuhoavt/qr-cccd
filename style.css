@@ -41,3 +41,5 @@ footer .primary { flex: 1; font-size: 17px; }
 .scanBottom { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; color: #fff; }
 .scanBottom button { padding: 12px 28px; font-size: 17px; }
 #toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: rgba(20,20,20,.9); color: #fff; padding: 10px 16px; border-radius: 12px; z-index: 30; max-width: 90vw; text-align: center; font-size: 15px; }
+.thumb { display: block; width: 100%; border-radius: 10px; margin-top: 10px; border: 1px solid var(--bd); }
+.okbtn { margin-left: 8px; padding: 2px 10px; font-size: 12px; border-radius: 99px; color: #137333; border-color: #9fd3ad; background: #e6f4ea; }
