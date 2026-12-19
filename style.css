@@ -58,3 +58,9 @@ footer .primary { flex: 1; font-size: 17px; }
 .pick input:checked + span::after, .pickall input:checked + span::after { content: '✓'; color: #fff; font-weight: 700; font-size: 15px; }
 .pickall input:indeterminate + span::after { content: '–'; color: #fff; font-weight: 700; }
 .pickall { gap: 10px; padding: 2px 12px 10px; font-size: 14px; color: var(--mut); }
+
+/* Chưa có số phòng: chấm than vàng */
+.yw { display: none; width: 20px; height: 20px; border-radius: 50%; background: #f9ab00; color: #fff; font-weight: 800; font-size: 13px; place-items: center; flex: none; }
+.card.noroom .yw { display: grid; }
+.f.yel input { border-color: #f9ab00; background: #fff8e1; }
+.f.yel label::after { content: ' !'; color: #e37400; font-weight: 800; }

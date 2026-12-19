@@ -417,7 +417,7 @@
   }
   function cardHTML(g, i) {
     var h = '<div class="card' + (openIds[g.id] ? ' open' : '') + '" id="c-' + g.id + '" data-id="' + g.id + '">';
-    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="badge"></span></div><div class="det">';
+    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="badge"></span></div><div class="det">';
     if (g.thumb) h += '<img class="thumb" src="' + g.thumb + '" alt="Ảnh thẻ">';
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
@@ -435,6 +435,9 @@
     el.querySelector('.nm').textContent = g.name || '(chưa có tên)';
     el.querySelector('.sub').textContent = (g.cccd || '—') + ' · ' + (g.arrive || '?').slice(0, 5) + '→' + (g.leave || '?').slice(0, 5) + (g.room ? ' · P.' + g.room : '');
     var b = el.querySelector('.badge'); b.textContent = n ? n + ' ô đỏ' : 'Đủ'; b.classList.toggle('r', n > 0);
+    var noRoom = !String(g.room || '').trim();
+    el.classList.toggle('noroom', noRoom);
+    var rf = el.querySelector('.f[data-f="room"]'); if (rf) rf.classList.toggle('yel', noRoom);
     el.querySelectorAll('.f').forEach(function (f) {
       var k = f.getAttribute('data-f');
       f.classList.toggle('err', !!p[k]);
@@ -520,8 +523,21 @@
   function stamp() { var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()); }
   $('#btnExport').onclick = function () {
     if (!guests.length) return toast('Chưa có khách nào');
-    var bad = guests.filter(function (g) { return Object.keys(Core.problems(g, U)).length; }).length;
-    if (bad && !confirm('Còn ' + bad + ' khách có ô đỏ (thiếu/chưa chắc chắn). Các ô này sẽ được tô đỏ trong file Excel.\nVẫn xuất file?')) return;
+    var NL = String.fromCharCode(10), label = {};
+    FIELDS.forEach(function (f) { label[f[0]] = f[1].replace(/ \(.*\)$/, ''); });
+    var bad = [], noRoom = [];
+    guests.forEach(function (g, i) {
+      var who = (i + 1) + '. ' + (g.name || '(chưa có tên)');
+      var ks = Object.keys(Core.problems(g, U));
+      if (ks.length) bad.push('• ' + who + ': ' + ks.map(function (k) { return label[k] || k; }).join(', '));
+      if (!String(g.room || '').trim()) noRoom.push('• ' + who);
+    });
+    if (bad.length || noRoom.length) {
+      var msg = '';
+      if (bad.length) msg += 'THIẾU / SAI DỮ LIỆU (' + bad.length + ' khách, sẽ tô đỏ trong Excel):' + NL + bad.join(NL) + NL + NL;
+      if (noRoom.length) msg += 'CHƯA CÓ SỐ PHÒNG (' + noRoom.length + ' khách):' + NL + noRoom.join(NL) + NL + NL;
+      if (!confirm(msg + 'Vẫn xuất file?')) return;
+    }
     Core.buildXlsx(JSZip, TEMPLATE, guests, U).then(function (bytes) {
       var name = 'tblt_vn_import_' + stamp() + '.xlsx';
       var type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
