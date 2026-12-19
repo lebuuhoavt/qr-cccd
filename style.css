@@ -106,3 +106,19 @@ footer .fb .primary { flex: 1; font-size: 17px; }
 #bulk .br { display: flex; gap: 8px; margin-top: 8px; }
 #bulk .br input { flex: 1; font: inherit; padding: 10px 12px; border: 1px solid var(--bd); border-radius: 12px; min-width: 0; }
 #bulk .br .primary { flex: none; padding: 10px 20px; }
+
+/* Dòng khách gọn (~70%) để một màn hình thấy nhiều khách hơn */
+.card { margin-bottom: 6px; border-radius: 11px; }
+.sum { gap: 7px; padding: 7px 9px; }
+.sum .no { width: 19px; height: 19px; font-size: 10.5px; font-weight: 700; }
+.sum .nm { font-size: 13.5px; line-height: 1.25; }
+.sum .sub { font-size: 11px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick { margin: -7px 0 -7px -9px; padding: 7px 2px 7px 9px; }
+.pick span { width: 19px; height: 19px; border-radius: 6px; }
+.pick input:checked + span::after { font-size: 12px; }
+.badge, .rm, .xp { font-size: 10.5px; padding: 1px 6px; }
+.yw { width: 16px; height: 16px; font-size: 11px; }
+.nh { font-size: 10.5px; margin: 2px 4px 4px; }
+.dayh { padding: 6px 4px 4px; font-size: 14px; }
+.pickall { padding: 0 9px 4px; font-size: 13px; }
+.pickall span { width: 19px; height: 19px; border-radius: 6px; }
