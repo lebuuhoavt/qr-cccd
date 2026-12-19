@@ -142,15 +142,17 @@
             if (r.ok) ok++; else if (r.dup) dup++; else fail.push(file.name);
             return;
           }
-          // Không có QR đọc được → nhờ Claude đọc (nếu đã cài đồng bộ), lỗi thì đọc chữ trên máy
-          var c = syncCfg();
-          var read = c.url && c.key && navigator.onLine
-            ? (toast(pre + 'Đang gửi ảnh cho Claude đọc…', 120000), aiRead(img, c).catch(function (err) {
-                aiErr = err.message; console.warn(err);
-                return OCR.readCard(img, function (msg) { toast(pre + msg, 120000); });
-              }))
-            : OCR.readCard(img, function (msg) { toast(pre + msg, 120000); });
+          // Không có QR đọc được → nhờ Claude đọc (đã cài đồng bộ); chưa cài đồng bộ thì đọc chữ trên máy
+          var c = syncCfg(), read;
+          if (c.url && c.key) {
+            toast(pre + 'Đang gửi ảnh cho Claude đọc…', 120000);
+            read = aiRead(img, c).catch(function (err) {
+              aiErr = /load failed|failed to fetch|networkerror/i.test(err.message) ? 'không kết nối được Apps Script (mạng hoặc chưa cấp quyền)' : err.message;
+              console.warn(err); return null;
+            });
+          } else read = OCR.readCard(img, function (msg) { toast(pre + msg, 120000); });
           return read.then(function (res) {
+            if (!res) { fail.push(file.name); return; }
             var g = Core.guestFromOCR(res.parsed, U, new Date(), res.extra);
             if (!g.cccd && !g.name) { fail.push(file.name); return; }
             if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { dup++; return; }
