@@ -7,7 +7,7 @@
   var U = null, TEMPLATE = null;
   var guests = load();
   var dirty = loadObj('qrcccd.dirty'), tombs = loadObj('qrcccd.tombs');
-  var openIds = {};
+  var openIds = {}, sel = {};
   var $ = function (s) { return document.querySelector(s); };
 
   // ---------- Dữ liệu ----------
@@ -417,7 +417,7 @@
   }
   function cardHTML(g, i) {
     var h = '<div class="card' + (openIds[g.id] ? ' open' : '') + '" id="c-' + g.id + '" data-id="' + g.id + '">';
-    h += '<div class="sum"><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="badge"></span></div><div class="det">';
+    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="badge"></span></div><div class="det">';
     if (g.thumb) h += '<img class="thumb" src="' + g.thumb + '" alt="Ảnh thẻ">';
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
@@ -449,9 +449,16 @@
     var list = $('#list');
     $('#count').textContent = guests.length + ' khách';
     $('#btnExport').textContent = '⬇️ Xuất Excel' + (guests.length ? ' (' + guests.length + ')' : '');
-    if (!guests.length) { list.innerHTML = '<p class="empty">Chưa có khách. Bấm <b>Quét mã QR</b> hoặc <b>Chọn ảnh</b> thẻ căn cước.</p>'; return; }
-    list.innerHTML = guests.map(cardHTML).join('');
+    if (!guests.length) { sel = {}; updSel(); list.innerHTML = '<p class="empty">Chưa có khách. Bấm <b>Quét mã QR</b> hoặc <b>Chọn ảnh</b> thẻ căn cước.</p>'; return; }
+    Object.keys(sel).forEach(function (id) { if (!guests.some(function (g) { return g.id === id; })) delete sel[id]; });
+    list.innerHTML = '<label class="pickall"><input type="checkbox" id="pickAll"><span></span> Chọn tất cả</label>' + guests.map(cardHTML).join('');
     list.querySelectorAll('.card').forEach(function (el, i) { refreshCard(el, guests[i]); });
+    updSel();
+  }
+  function updSel() {
+    var n = Object.keys(sel).length, b = $('#btnClear'), all = $('#pickAll');
+    b.textContent = n ? 'Xoá ' + n + ' khách đã chọn' : 'Xoá danh sách';
+    if (all) { all.checked = n > 0 && n === guests.length; all.indeterminate = n > 0 && n < guests.length; }
   }
   var pendingRender = false;
   function renderSafe() {
@@ -464,7 +471,20 @@
   });
   function guestOf(el) { var c = el.closest('.card'); if (!c) return null; var id = c.getAttribute('data-id'); for (var i = 0; i < guests.length; i++) if (guests[i].id === id) return { g: guests[i], i: i, el: c }; return null; }
 
+  $('#list').addEventListener('change', function (e) {
+    if (e.target.id === 'pickAll') {
+      sel = {}; if (e.target.checked) guests.forEach(function (g) { sel[g.id] = 1; });
+      $('#list').querySelectorAll('.pk').forEach(function (c) { c.checked = e.target.checked; });
+      updSel(); return;
+    }
+    if (e.target.classList.contains('pk')) {
+      var x = guestOf(e.target); if (!x) return;
+      if (e.target.checked) sel[x.g.id] = 1; else delete sel[x.g.id];
+      updSel();
+    }
+  });
   $('#list').addEventListener('click', function (e) {
+    if (e.target.closest('.pick, .pickall')) return; // ô tick: chỉ chọn, không mở thẻ
     var x = guestOf(e.target); if (!x) return;
     var okk = e.target.getAttribute('data-ok');
     if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
@@ -528,6 +548,15 @@
 
   $('#btnClear').onclick = function () {
     if (!guests.length) return;
+    var ids = Object.keys(sel);
+    if (ids.length) {
+      var names = guests.filter(function (g) { return sel[g.id]; }).map(function (g) { return g.name || '(chưa có tên)'; });
+      var NL = String.fromCharCode(10);
+      if (confirm('Xoá ' + ids.length + ' khách đã chọn?' + NL + names.slice(0, 8).join(NL) + (names.length > 8 ? NL + '…' : '') + NL + '(xoá trên mọi máy đang đồng bộ)')) {
+        ids.forEach(function (id) { removeGuest(id); delete openIds[id]; }); sel = {}; save(); render();
+      }
+      return;
+    }
     if (confirm('Xoá toàn bộ ' + guests.length + ' khách? (xoá trên mọi máy đang đồng bộ — nên xoá sau khi đã khai báo xong)')) {
       guests.slice().forEach(function (g) { removeGuest(g.id); }); openIds = {}; save(); render();
     }

@@ -47,3 +47,13 @@ footer .primary { flex: 1; font-size: 17px; }
 .sync { font-size: 12px; padding: 3px 9px; border-radius: 99px; border: none; color: #fff; background: rgba(255,255,255,.18); }
 .sync.ok { background: #1e8e3e; } .sync.err { background: var(--red); } .sync.busy { background: rgba(255,255,255,.3); }
 @media (min-width: 760px) { body { max-width: 720px; margin: 0 auto; } footer { max-width: 720px; margin: 0 auto; } }
+
+/* Ô tick chọn nhiều khách */
+.pick, .pickall { display: flex; align-items: center; flex: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pick { margin: -12px 0 -12px -12px; padding: 12px 4px 12px 12px; }
+.pick input, .pickall input { position: absolute; opacity: 0; pointer-events: none; }
+.pick span, .pickall span { width: 24px; height: 24px; border: 2px solid #b8c4d0; border-radius: 7px; background: #fff; display: grid; place-items: center; flex: none; }
+.pick input:checked + span, .pickall input:checked + span, .pickall input:indeterminate + span { background: var(--red); border-color: var(--red); }
+.pick input:checked + span::after, .pickall input:checked + span::after { content: '✓'; color: #fff; font-weight: 700; font-size: 15px; }
+.pickall input:indeterminate + span::after { content: '–'; color: #fff; font-weight: 700; }
+.pickall { gap: 10px; padding: 2px 12px 10px; font-size: 14px; color: var(--mut); }
