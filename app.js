@@ -426,7 +426,7 @@
   }
   function cardHTML(g, i) {
     var h = '<div class="card' + (openIds[g.id] ? ' open' : '') + '" id="c-' + g.id + '" data-id="' + g.id + '">';
-    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="badge"></span></div><div class="det">';
+    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="rm"></span><span class="badge"></span></div><div class="det">';
     if (g.thumb) h += '<img class="thumb" src="' + g.thumb + '" alt="Ảnh thẻ">';
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
@@ -442,11 +442,12 @@
     var p = Core.problems(g, U), n = Object.keys(p).length;
     el.classList.toggle('bad', n > 0);
     el.querySelector('.nm').textContent = g.name || '(chưa có tên)';
-    el.querySelector('.sub').textContent = (g.cccd || '—') + ' · ' + (g.arrive || '?').slice(0, 5) + '→' + (g.leave || '?').slice(0, 5) + (g.room ? ' · P.' + g.room : '');
+    el.querySelector('.sub').textContent = (g.cccd || '—') + ' · ' + (g.arrive || '?').slice(0, 5) + '→' + (g.leave || '?').slice(0, 5) + '';
     var b = el.querySelector('.badge'); b.textContent = n ? n + ' ô đỏ' : 'Đủ'; b.classList.toggle('r', n > 0);
     var noRoom = !String(g.room || '').trim();
     el.classList.toggle('noroom', noRoom);
-    var rf = el.querySelector('.f[data-f="room"]'); if (rf) rf.classList.toggle('yel', noRoom);
+    var rf = el.querySelector('.f[data-f="room"]'); if (rf) { rf.classList.toggle('yel', noRoom); rf.classList.toggle('grn', !noRoom); }
+    el.querySelector('.rm').textContent = noRoom ? '' : 'P.' + String(g.room).trim();
     el.querySelectorAll('.f').forEach(function (f) {
       var k = f.getAttribute('data-f');
       f.classList.toggle('err', !!p[k]);

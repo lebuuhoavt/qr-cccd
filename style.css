@@ -64,3 +64,8 @@ footer .primary { flex: 1; font-size: 17px; }
 .card.noroom .yw { display: grid; }
 .f.yel input { border-color: #f9ab00; background: #fff8e1; }
 .f.yel label::after { content: ' !'; color: #e37400; font-weight: 800; }
+
+/* Đã có số phòng: nền xanh chữ xanh như nhãn "Đủ" */
+.rm { display: none; font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: #e6f4ea; color: #137333; flex: none; }
+.card:not(.noroom) .rm { display: inline-block; }
+.f.grn input { border-color: #81c995; background: #e6f4ea; color: #137333; font-weight: 700; }
