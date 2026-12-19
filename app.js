@@ -179,11 +179,22 @@
     });
   };
   // Thu nhỏ ảnh về cạnh dài ≤ max, trả dataURL JPEG
-  function shrink(img, max, q) {
-    var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, s = Math.min(1, max / Math.max(W, H));
-    var cv = document.createElement('canvas'); cv.width = Math.round(W * s); cv.height = Math.round(H * s);
-    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+  // box (tuỳ chọn) = vùng cắt theo tỉ lệ 0–1 {x0,y0,x1,y1}
+  function shrink(img, max, q, box) {
+    var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    var sx = 0, sy = 0, sw = W, sh = H;
+    if (box) { sx = box.x0 * W; sy = box.y0 * H; sw = (box.x1 - box.x0) * W; sh = (box.y1 - box.y0) * H; }
+    var s = Math.min(1, max / Math.max(sw, sh));
+    var cv = document.createElement('canvas'); cv.width = Math.round(sw * s); cv.height = Math.round(sh * s);
+    cv.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
     return cv.toDataURL('image/jpeg', q);
+  }
+  // Khung thẻ Claude báo → nới lề 5%, kiểm tra hợp lý; không hợp lý thì dùng cả ảnh
+  function cardBox(b) {
+    if (!b || !(b.x1 > b.x0) || !(b.y1 > b.y0)) return null;
+    var m = 0.05, r = { x0: Math.max(0, b.x0 - m), y0: Math.max(0, b.y0 - m), x1: Math.min(1, b.x1 + m), y1: Math.min(1, b.y1 + m) };
+    var area = (r.x1 - r.x0) * (r.y1 - r.y0);
+    return area > 0.04 && area < 0.97 ? r : null;
   }
   var AI_LOAI = { CCCD: '1 - Thẻ CCCD', CAN_CUOC: '8 - Thẻ Căn Cước', CMND: '2 - Thẻ CMND', VNEID: '1 - Thẻ CCCD', KHAC: '1 - Thẻ CCCD' };
   function aiRead(img, c) {
@@ -204,7 +215,8 @@
         if (!parsed.gender && /^\d{12}$/.test(cccd)) { parsed.gender = +cccd[3] % 2 ? 'F - Nữ' : 'M - Nam'; parsed.genderGuess = true; }
         var extra = { cccdUnsure: uns.indexOf('cccd') >= 0, dobUnsure: uns.indexOf('dob') >= 0 };
         var thumb = '';
-        [[900, 0.72], [760, 0.65], [640, 0.6], [520, 0.55], [420, 0.5]].some(function (o) { thumb = shrink(img, o[0], o[1]); return thumb.length <= 45000; });
+        var box = cardBox(k.card_box);
+        [[1100, 0.75], [960, 0.72], [840, 0.68], [720, 0.64], [600, 0.6], [480, 0.55], [400, 0.5]].some(function (o) { thumb = shrink(img, o[0], o[1], box); return thumb.length <= 45000; });
         return { parsed: parsed, extra: extra, thumb: thumb, lines: ['Claude: ' + (res.model || '')], ai: true, addrUnsure: uns.indexOf('address') >= 0 };
       });
   }
