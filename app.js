@@ -9,6 +9,22 @@
   var guests = load();
   var dirty = loadObj('qrcccd.dirty'), tombs = loadObj('qrcccd.tombs');
   var openIds = {}, sel = {}, openDays = {}, view = [];
+  // Thứ tự hiển thị được "đóng băng": chỉ sắp lại khi có khách mới, mở app, qua ngày, hoặc bấm Thu gọn
+  var rank = {};
+  var NEW_MS = 30 * 60000;
+  function batchStart() { return +localStorage.getItem('qrcccd.batch') || 0; }
+  function newBatch() { localStorage.setItem('qrcccd.batch', String(Date.now())); rank = {}; }
+  function isNew(g) { var b = batchStart(); return b && Date.now() - b < NEW_MS && (g.created || 0) >= b && !g.exported; }
+  function tier(g) {
+    if (g.exported) return 3;
+    if (isNew(g)) return 0;
+    var bad = Object.keys(Core.problems(g, U)).length || !String(g.room || '').trim();
+    return bad ? 1 : 2;
+  }
+  function resort() {
+    var arr = guests.slice().sort(function (a, b) { return tier(a) - tier(b) || (b.created || 0) - (a.created || 0); });
+    rank = {}; arr.forEach(function (g, i) { rank[g.id] = i; });
+  }
   var $ = function (s) { return document.querySelector(s); };
 
   // ---------- Dữ liệu ----------
@@ -81,6 +97,7 @@
   var stream = null, scanning = false, lastText = '', lastTime = 0, addedThisSession = 0;
   $('#btnScan').onclick = function () {
     if (!U) return toast('Đang tải dữ liệu, thử lại sau giây lát');
+    newBatch();
     beepUnlock();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Trình duyệt không cho dùng camera (cần mở bằng https)', 5000);
     navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
@@ -134,6 +151,7 @@
   $('#fileInput').onchange = function (e) {
     var files = Array.prototype.slice.call(e.target.files || []); e.target.value = '';
     if (!files.length || !U) return;
+    newBatch();
     var c = syncCfg(), useAI = !!(c.url && c.key);
     var ok = 0, ocr = 0, fail = [], dup = 0, queued = 0;
     files.reduce(function (p, file, idx) {
@@ -380,6 +398,7 @@
   // ---------- Nhập tay ----------
   $('#btnManual').onclick = function () {
     if (!U) return;
+    newBatch();
     var g = Core.emptyGuest(new Date()); touch(g); guests.push(g); save(); openIds[g.id] = true; render();
     setTimeout(function () { var el = document.getElementById('c-' + g.id); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 50);
   };
@@ -427,7 +446,7 @@
   }
   function cardHTML(g, i) {
     var h = '<div class="card' + (openIds[g.id] ? ' open' : '') + '" id="c-' + g.id + '" data-id="' + g.id + '">';
-    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="rm"></span><span class="xp">Đã xuất</span><span class="badge"></span></div><div class="det">';
+    h += '<div class="sum"><label class="pick"><input type="checkbox" class="pk"' + (sel[g.id] ? ' checked' : '') + '><span></span></label><div class="no">' + (i + 1) + '</div><div class="info"><div class="nm"></div><div class="sub"></div></div><span class="yw" title="Chưa có số phòng">!</span><span class="rm"></span><span class="nw">Mới</span><span class="xp">Đã xuất</span><span class="badge"></span></div><div class="det">';
     if (g.thumb) h += '<img class="thumb" src="' + g.thumb + '" alt="Ảnh thẻ">';
     var pairs = { dob: 'gender', arrive: 'leave' };
     for (var j = 0; j < FIELDS.length; j++) {
@@ -443,6 +462,7 @@
     var p = Core.problems(g, U), n = Object.keys(p).length;
     el.classList.toggle('bad', n > 0);
     el.classList.toggle('exp', !!g.exported);
+    el.classList.toggle('isnew', !!isNew(g));
     el.querySelector('.nm').textContent = g.name || '(chưa có tên)';
     el.querySelector('.sub').textContent = (g.cccd || '—') + ' · ' + (g.arrive || '?').slice(0, 5) + '→' + (g.leave || '?').slice(0, 5) + '';
     var b = el.querySelector('.badge'); b.textContent = n ? n + ' ô đỏ' : 'Đủ'; b.classList.toggle('r', n > 0);
@@ -483,7 +503,9 @@
     Object.keys(sel).forEach(function (id) { if (!guests.some(function (g) { return g.id === id; })) delete sel[id]; });
     // nhóm: hôm nay & tương lai trước, rồi các ngày cũ (mới → cũ)
     var groups = {};
+    if (guests.some(function (g) { return rank[g.id] === undefined; })) resort();
     guests.forEach(function (g) { var k = dayKey(g.arrive); (groups[k] = groups[k] || []).push(g); });
+    Object.keys(groups).forEach(function (k) { groups[k].sort(function (a, b) { return rank[a.id] - rank[b.id]; }); });
     var keys = Object.keys(groups).map(Number).sort(function (x, y) {
       var ox = x >= today ? 0 : 1, oy = y >= today ? 0 : 1;
       return ox !== oy ? ox - oy : (ox === 0 ? x - y : y - x);
@@ -540,9 +562,10 @@
     if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
     if (e.target.closest('.sum')) { openIds[x.g.id] = !openIds[x.g.id]; x.el.classList.toggle('open'); }
     else if (e.target.classList.contains('fold')) {
-      delete openIds[x.g.id]; x.el.classList.remove('open');
-      var top = x.el.getBoundingClientRect().top;
-      if (top < 70) window.scrollBy({ top: top - 70, behavior: 'smooth' }); // đưa dòng tên khách về trong tầm nhìn
+      delete openIds[x.g.id];
+      var y0 = x.el.getBoundingClientRect().top;
+      resort(); render(); // sắp lại: khách đã đủ thông tin xuống dưới
+      if (y0 < 70) window.scrollBy({ top: y0 - 70 }); // giữ tầm nhìn quanh chỗ vừa sửa
     }
     else if (e.target.classList.contains('del')) {
       if (confirm('Xoá khách ' + (x.g.name || '') + '?')) { removeGuest(x.g.id); save(); render(); }
@@ -595,6 +618,7 @@
       if (noRoom.length) msg += 'CHƯA CÓ SỐ PHÒNG (' + noRoom.length + ' khách):' + NL + noRoom.join(NL) + NL + NL;
       if (!confirm(msg + 'Vẫn xuất file?')) return;
     }
+    list = list.slice().sort(function (a, b) { return (a.created || 0) - (b.created || 0); }); // Excel: theo giờ nhận khách
     Core.buildXlsx(JSZip, TEMPLATE, list, U).then(function (bytes) {
       var name = 'tblt_vn_import_' + stamp() + '.xlsx';
       var type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -731,7 +755,7 @@
   window.addEventListener('online', function () { scheduleSync(100); setTimeout(kickQueue, 600); });
   setInterval(function () { if (document.visibilityState === 'visible') sync(); }, 20000);
   var lastDay = todayKey();
-  setInterval(function () { var t = todayKey(); if (t !== lastDay) { lastDay = t; purgeOld(); renderSafe(); } }, 60000); // qua ngày mới → thu gọn ngày cũ
+  setInterval(function () { var t = todayKey(); if (t !== lastDay) { lastDay = t; purgeOld(); rank = {}; renderSafe(); } }, 60000); // qua ngày mới → thu gọn ngày cũ
   scheduleSync(500);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
