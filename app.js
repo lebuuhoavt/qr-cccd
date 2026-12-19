@@ -2,14 +2,32 @@
 (function () {
   'use strict';
   var KEY = 'qrcccd.guests.v1';
+  var SYNC_URL_DEFAULT = ''; // địa chỉ Apps Script (điền sau khi triển khai)
+  var KEEP_MS = 7 * 864e5;   // tự xoá khách sau 7 ngày
   var U = null, TEMPLATE = null;
   var guests = load();
+  var dirty = loadObj('qrcccd.dirty'), tombs = loadObj('qrcccd.tombs');
   var openIds = {};
   var $ = function (s) { return document.querySelector(s); };
 
   // ---------- Dữ liệu ----------
-  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { return []; } }
-  function save() { localStorage.setItem(KEY, JSON.stringify(guests)); }
+  function load() {
+    var l; try { l = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { l = []; }
+    var now = Date.now(), d = loadObj('qrcccd.dirty');
+    l.forEach(function (g) { if (!g.created) { g.created = now; g.u = now; d[g.id] = 1; } });
+    localStorage.setItem('qrcccd.dirty', JSON.stringify(d));
+    return l.filter(function (g) { return g.created >= now - KEEP_MS; });
+  }
+  function loadObj(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
+  function persist() {
+    try { localStorage.setItem(KEY, JSON.stringify(guests)); }
+    catch (e) { guests.forEach(function (g, i) { if (i < guests.length - 5) delete g.thumb; }); localStorage.setItem(KEY, JSON.stringify(guests)); }
+    localStorage.setItem('qrcccd.dirty', JSON.stringify(dirty));
+    localStorage.setItem('qrcccd.tombs', JSON.stringify(tombs));
+  }
+  function touch(g) { g.u = Date.now(); if (!g.created) g.created = g.u; dirty[g.id] = 1; }
+  function save() { persist(); scheduleSync(); }
+  function removeGuest(id) { tombs[id] = Date.now(); delete dirty[id]; guests = guests.filter(function (g) { return g.id !== id; }); }
   Promise.all([
     fetch('data/units.json').then(function (r) { return r.json(); }),
     fetch('template/tblt_vn_import.xlsx').then(function (r) { return r.arrayBuffer(); })
@@ -44,7 +62,7 @@
     var dup = guests.some(function (g) { return g.cccd === q.cccd; });
     if (dup) return { ok: false, dup: true, msg: 'Đã có trong danh sách: ' + q.name };
     var g = Core.guestFromQR(q, U, new Date());
-    guests.push(g); save();
+    touch(g); guests.push(g); save();
     return { ok: true, g: g, msg: 'Đã thêm: ' + g.name };
   }
   function decodeQR(ctx, w, h, attempt) {
@@ -130,8 +148,8 @@
             if (!g.cccd && !g.name) { fail.push(file.name); return; }
             if (g.cccd && guests.some(function (x) { return x.cccd === g.cccd; })) { dup++; return; }
             g.thumb = res.thumb; g.ocrText = res.lines.join(' | ');
-            guests.push(g); ocr++; openIds[g.id] = true;
-            try { save(); } catch (err) { delete g.thumb; save(); }
+            touch(g); guests.push(g); ocr++; openIds[g.id] = true;
+            save();
           });
         }).catch(function (err) { console.error(err); fail.push(file.name); });
       });
@@ -176,7 +194,7 @@
   // ---------- Nhập tay ----------
   $('#btnManual').onclick = function () {
     if (!U) return;
-    var g = Core.emptyGuest(new Date()); guests.push(g); save(); openIds[g.id] = true; render();
+    var g = Core.emptyGuest(new Date()); touch(g); guests.push(g); save(); openIds[g.id] = true; render();
     setTimeout(function () { var el = document.getElementById('c-' + g.id); if (el) el.scrollIntoView({ behavior: 'smooth' }); }, 50);
   };
 
@@ -259,15 +277,24 @@
     list.innerHTML = guests.map(cardHTML).join('');
     list.querySelectorAll('.card').forEach(function (el, i) { refreshCard(el, guests[i]); });
   }
+  var pendingRender = false;
+  function renderSafe() {
+    var a = document.activeElement;
+    if (a && $('#list').contains(a) && /INPUT|SELECT/.test(a.tagName)) { pendingRender = true; return; }
+    pendingRender = false; render();
+  }
+  $('#list').addEventListener('focusout', function () {
+    setTimeout(function () { if (pendingRender) renderSafe(); }, 300);
+  });
   function guestOf(el) { var c = el.closest('.card'); if (!c) return null; var id = c.getAttribute('data-id'); for (var i = 0; i < guests.length; i++) if (guests[i].id === id) return { g: guests[i], i: i, el: c }; return null; }
 
   $('#list').addEventListener('click', function (e) {
     var x = guestOf(e.target); if (!x) return;
     var okk = e.target.getAttribute('data-ok');
-    if (okk) { delete x.g.warn[okk]; save(); refreshCard(x.el, x.g); return; }
+    if (okk) { delete x.g.warn[okk]; touch(x.g); save(); refreshCard(x.el, x.g); return; }
     if (e.target.closest('.sum')) { openIds[x.g.id] = !openIds[x.g.id]; x.el.classList.toggle('open'); }
     else if (e.target.classList.contains('del')) {
-      if (confirm('Xoá khách ' + (x.g.name || '') + '?')) { guests.splice(x.i, 1); save(); render(); }
+      if (confirm('Xoá khách ' + (x.g.name || '') + '?')) { removeGuest(x.g.id); save(); render(); }
     }
   });
   function onEdit(e) {
@@ -283,7 +310,7 @@
       x.g.ward = ''; x.g.wardOptions = [];
       x.el.querySelector('select[data-k="ward"]').innerHTML = wardOpts(x.g);
     }
-    save(); refreshCard(x.el, x.g);
+    touch(x.g); save(); refreshCard(x.el, x.g);
   }
   $('#list').addEventListener('input', onEdit);
   $('#list').addEventListener('change', onEdit);
@@ -325,8 +352,96 @@
 
   $('#btnClear').onclick = function () {
     if (!guests.length) return;
-    if (confirm('Xoá toàn bộ ' + guests.length + ' khách khỏi máy? (Nên xoá sau khi đã khai báo xong)')) { guests = []; openIds = {}; save(); render(); }
+    if (confirm('Xoá toàn bộ ' + guests.length + ' khách? (xoá trên mọi máy đang đồng bộ — nên xoá sau khi đã khai báo xong)')) {
+      guests.slice().forEach(function (g) { removeGuest(g.id); }); openIds = {}; save(); render();
+    }
   };
+
+  // ---------- Đồng bộ qua Google Sheet (Apps Script) ----------
+  var syncing = false, syncAgain = false, syncTimer = null, syncState = '';
+  function syncCfg() { return { url: localStorage.getItem('qrcccd.syncUrl') || SYNC_URL_DEFAULT, key: localStorage.getItem('qrcccd.syncKey') || '' }; }
+  function setSync(state, text) {
+    syncState = state; var el = $('#sync');
+    el.className = 'sync ' + state; el.textContent = text;
+  }
+  function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms == null ? 800 : ms); }
+  function purgeOld() {
+    var lim = Date.now() - KEEP_MS, before = guests.length;
+    guests = guests.filter(function (g) { return !g.created || g.created >= lim; });
+    if (guests.length !== before) { persist(); renderSafe(); }
+  }
+  function sync() {
+    var c = syncCfg();
+    if (!c.url || !c.key) { setSync('off', '☁︎ Chưa đồng bộ'); return; }
+    if (syncing) { syncAgain = true; return; }
+    if (!navigator.onLine) { setSync('err', '☁︎ Mất mạng'); return; }
+    syncing = true; setSync('busy', '☁︎ Đang đồng bộ…');
+    var sent = {}, changes = [];
+    Object.keys(dirty).forEach(function (id) {
+      var g = guests.filter(function (x) { return x.id === id; })[0];
+      if (!g) { delete dirty[id]; return; }
+      var d = {}; Object.keys(g).forEach(function (k) { if (k !== 'thumb') d[k] = g[k]; });
+      sent[id] = g.u; changes.push({ id: id, created: g.created, u: g.u, deleted: false, data: JSON.stringify(d), thumb: g.thumb || '' });
+    });
+    var sentT = {};
+    Object.keys(tombs).forEach(function (id) { sentT[id] = tombs[id]; changes.push({ id: id, u: tombs[id], deleted: true }); });
+    var since = +localStorage.getItem('qrcccd.since') || 0;
+    fetch(c.url, { method: 'POST', body: JSON.stringify({ key: c.key, since: since, changes: changes }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res.error) throw new Error(res.error);
+        Object.keys(sent).forEach(function (id) { var g = guests.filter(function (x) { return x.id === id; })[0]; if (!g || g.u === sent[id]) delete dirty[id]; });
+        Object.keys(sentT).forEach(function (id) { if (tombs[id] === sentT[id]) delete tombs[id]; });
+        var changed = applyRemote(res.rows || []);
+        localStorage.setItem('qrcccd.since', String(res.now || since));
+        persist(); purgeOld();
+        if (changed) renderSafe();
+        setSync('ok', '☁︎ Đã đồng bộ');
+      })
+      .catch(function (e) { setSync('err', '☁︎ Lỗi đồng bộ'); console.warn(e); if (/mã/.test(e.message)) toast(e.message, 5000); })
+      .then(function () { syncing = false; if (syncAgain) { syncAgain = false; scheduleSync(300); } });
+  }
+  function applyRemote(rows) {
+    var changed = false;
+    rows.forEach(function (r) {
+      var i = -1; guests.forEach(function (g, k) { if (g.id === r.id) i = k; });
+      var local = i >= 0 ? guests[i] : null;
+      if (local && dirty[r.id] && local.u >= r.u) return; // bản trên máy mới hơn
+      if (r.deleted) { if (local) { guests.splice(i, 1); changed = true; } return; }
+      if (tombs[r.id]) return;
+      if (local && local.u === r.u && !!local.thumb === !!r.thumb) return; // không đổi
+      var g; try { g = JSON.parse(r.data); } catch (e) { return; }
+      if (r.thumb) g.thumb = r.thumb;
+      if (local) guests[i] = g; else guests.push(g);
+      changed = true;
+    });
+    if (changed) guests.sort(function (a, b) { return (a.created || 0) - (b.created || 0); });
+    return changed;
+  }
+  $('#sync').onclick = function () {
+    var c = syncCfg();
+    var box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:flex;align-items:center;justify-content:center;padding:16px';
+    box.innerHTML = '<div style="background:#fff;width:100%;max-width:420px;padding:18px;border-radius:16px">' +
+      '<div style="font-weight:700;margin-bottom:8px">Đồng bộ giữa các máy</div>' +
+      '<div class="f"><label>Mã đồng bộ</label><input id="sKey" autocomplete="off" value="' + esc(c.key) + '"></div>' +
+      '<details style="margin-top:10px;font-size:13px;color:#667085"><summary>Nâng cao</summary><div class="f"><label>Địa chỉ Apps Script</label><input id="sUrl" autocomplete="off" value="' + esc(c.url) + '"></div></details>' +
+      '<div style="display:flex;gap:8px;margin-top:16px"><button id="sCancel" style="flex:1">Đóng</button><button id="sSave" class="primary" style="flex:1">Lưu & đồng bộ</button></div></div>';
+    document.body.appendChild(box);
+    box.querySelector('#sCancel').onclick = function () { box.remove(); };
+    box.querySelector('#sSave').onclick = function () {
+      localStorage.setItem('qrcccd.syncKey', box.querySelector('#sKey').value.trim());
+      var u = box.querySelector('#sUrl').value.trim();
+      if (u && u !== SYNC_URL_DEFAULT) localStorage.setItem('qrcccd.syncUrl', u); else localStorage.removeItem('qrcccd.syncUrl');
+      localStorage.setItem('qrcccd.since', '0');
+      guests.forEach(function (g) { dirty[g.id] = 1; }); persist();
+      box.remove(); sync();
+    };
+  };
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') scheduleSync(100); });
+  window.addEventListener('online', function () { scheduleSync(100); });
+  setInterval(function () { if (document.visibilityState === 'visible') sync(); }, 20000);
+  scheduleSync(500);
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
 })();

@@ -197,10 +197,15 @@
       return steps.then(function () {
         // đối chiếu chéo: số thứ 5–6 của CCCD = 2 số cuối năm sinh
         if (/^\d{12}$/.test(parsed.cccd) && parsed.dob && parsed.cccd.slice(4, 6) !== parsed.dob.slice(8)) { extra.cccdUnsure = true; extra.dobUnsure = true; }
-        var thumb = document.createElement('canvas'), ts = Math.min(1, 900 / card.width);
-        thumb.width = Math.round(card.width * ts); thumb.height = Math.round(card.height * ts);
-        thumb.getContext('2d').drawImage(card, 0, 0, thumb.width, thumb.height);
-        return { parsed: parsed, extra: extra, thumb: thumb.toDataURL('image/jpeg', 0.72), lines: lines.map(function (l) { return l.text; }) };
+        // ảnh thẻ thu nhỏ (≤ 45.000 ký tự để lưu được vào 1 ô Google Sheet)
+        var url = '';
+        [[900, 0.72], [760, 0.65], [640, 0.6], [520, 0.55], [420, 0.5]].some(function (o) {
+          var thumb = document.createElement('canvas'), ts = Math.min(1, o[0] / card.width);
+          thumb.width = Math.round(card.width * ts); thumb.height = Math.round(card.height * ts);
+          thumb.getContext('2d').drawImage(card, 0, 0, thumb.width, thumb.height);
+          url = thumb.toDataURL('image/jpeg', o[1]); return url.length <= 45000;
+        });
+        return { parsed: parsed, extra: extra, thumb: url, lines: lines.map(function (l) { return l.text; }) };
       });
     });
   }
