@@ -137,7 +137,7 @@
     var q = Core.parseQR(text);
     if (!q) return { ok: false, msg: 'Mã QR này không phải của thẻ căn cước' };
     var d = checkDup(q.cccd, q.name);
-    if (d.kind === 'dup') return { ok: false, dup: true, msg: 'Đã có trong danh sách: ' + q.name };
+    if (d.kind === 'dup') return { ok: false, dup: true, name: q.name, msg: 'Đã có trong danh sách: ' + q.name };
     var g = Core.guestFromQR(q, U, new Date());
     touch(g); guests.push(g); save();
     return { ok: true, g: g, msg: 'Đã thêm: ' + g.name };
@@ -192,10 +192,36 @@
     var r = addFromText(text);
     $('#scanMsg').textContent = r.msg;
     if (r.ok) {
-      addedThisSession++; $('#scanAdded').textContent = 'Đã thêm: ' + addedThisSession;
-      beep(); var f = $('.frame'); f.classList.add('ok'); setTimeout(function () { f.classList.remove('ok'); }, 700);
+      addedThisSession++; $('#scanAdded').textContent = 'Đã thêm: ' + addedThisSession + ' khách';
+      beep(); setTimeout(beep, 180);
+      scanFlash('ok', '✓', 'QUÉT THÀNH CÔNG', r.g.name, 'Số ' + r.g.cccd + ' · khách thứ ' + addedThisSession);
       render();
+    } else if (r.dup) {
+      beepLow(); scanFlash('dup', '!', 'ĐÃ CÓ TRONG DANH SÁCH', r.name || '', 'Không thêm lại');
+    } else {
+      beepLow(); scanFlash('bad', '✕', 'KHÔNG PHẢI QR THẺ CĂN CƯỚC', '', '');
     }
+  }
+  var flashTimer;
+  function scanFlash(kind, icon, title, name, sub) {
+    var b = $('#scanFlash'), f = $('.frame');
+    b.className = kind; b.hidden = false;
+    b.querySelector('.sfIcon').textContent = icon;
+    b.querySelector('.sfTitle').textContent = title;
+    b.querySelector('.sfName').textContent = name;
+    b.querySelector('.sfSub').textContent = sub;
+    b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+    f.classList.remove('ok', 'dup'); if (kind !== 'bad') f.classList.add(kind);
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () { b.hidden = true; f.classList.remove('ok', 'dup'); }, kind === 'ok' ? 1800 : 2200);
+  }
+  function beepLow() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      var o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = 400; g.gain.value = 0.15; o.connect(g); g.connect(audio.destination);
+      o.start(); o.stop(audio.currentTime + 0.3);
+    } catch (e) {}
   }
   $('#btnCloseScan').onclick = function () {
     scanning = false; $('#scanner').hidden = true;
@@ -570,6 +596,8 @@
   // Ngày dạng số yyyymmdd để so sánh; khách nhóm theo NGÀY ĐẾN
   function dayKey(dmy) { var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dmy || ''); return m ? +(m[3] + m[2] + m[1]) : 0; }
   function todayKey() { return dayKey(Core.fmtDate(new Date())); }
+  // Khách thuộc danh sách hôm nay: ngày đến = hôm nay (chưa có ngày đến → thêm vào hôm nay)
+  function isTodayGuest(g) { var k = dayKey(g.arrive), tk = todayKey(); return k ? k === tk : dayKey(Core.fmtDate(new Date(g.created || 0))) === tk; }
   var WD = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
   function dayTitle(key, today) {
     if (!key) return 'Chưa có ngày đến';
@@ -585,7 +613,7 @@
     if (!U) return;
     var list = $('#list'), today = todayKey();
     $('#count').textContent = guests.length + ' khách';
-    var notYet = guests.filter(function (g) { return !g.exported; }).length;
+    var notYet = guests.filter(function (g) { return !g.exported && isTodayGuest(g); }).length; // = số khách nút Xuất sẽ xuất
     $('#btnExport').textContent = '⬇️ Xuất Excel' + (notYet ? ' (' + notYet + ')' : '');
     if (!guests.length) { sel = {}; view = []; updSel(); list.innerHTML = '<p class="empty">Chưa có khách. Bấm <b>Quét mã QR</b> hoặc <b>Chọn ảnh</b> thẻ căn cước.</p>'; return; }
     Object.keys(sel).forEach(function (id) { if (!guests.some(function (g) { return g.id === id; })) delete sel[id]; });
@@ -724,10 +752,14 @@
     var ids = Object.keys(sel), list;
     if (ids.length) list = view.filter(function (g) { return sel[g.id]; });
     else {
-      list = view.filter(function (g) { return !g.exported; });
-      if (!list.length) { toast('Tất cả khách đã xuất rồi. Muốn xuất lại: tick chọn khách rồi bấm Xuất Excel.', 6000); return; }
-      var oldN = list.filter(function (g) { return dayKey(g.arrive) && dayKey(g.arrive) < todayKey(); }).length;
-      if (oldN && !confirm('Có ' + oldN + ' khách của NGÀY CŨ chưa xuất, sẽ được xuất chung.' + NL + 'Vẫn tiếp tục?')) return;
+      // Không tick → chỉ khách HÔM NAY chưa xuất (qua ngày mới thì khách ngày cũ không bị xuất chung)
+      list = view.filter(function (g) { return !g.exported && isTodayGuest(g); });
+      if (!list.length) {
+        var oldLeft = view.filter(function (g) { return !g.exported && !isTodayGuest(g); }).length;
+        toast(oldLeft ? 'Hôm nay chưa có khách mới cần xuất. Còn ' + oldLeft + ' khách ngày cũ chưa xuất — muốn xuất: tick chọn rồi bấm Xuất Excel.'
+                      : 'Khách hôm nay đã xuất hết. Muốn xuất lại: tick chọn khách rồi bấm Xuất Excel.', 7000);
+        return;
+      }
     }
     FIELDS.forEach(function (f) { label[f[0]] = f[1].replace(/ \(.*\)$/, ''); });
     var bad = [], noRoom = [];

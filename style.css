@@ -38,7 +38,18 @@ footer .fb .primary { flex: 1; font-size: 17px; }
 #scanner { position: fixed; inset: 0; background: #000; z-index: 20; }
 #scanner video { width: 100%; height: 100%; object-fit: cover; }
 .frame { position: absolute; left: 50%; top: 45%; width: 70vmin; height: 70vmin; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45); }
-.frame.ok { border-color: #34c759; }
+.frame.ok { border-color: #34c759; border-width: 6px; box-shadow: 0 0 0 100vmax rgba(52,199,89,.35); }
+.frame.dup { border-color: #ff9f0a; border-width: 6px; }
+#scanFlash { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); width: 82vw; max-width: 420px; padding: 22px 16px; border-radius: 22px; text-align: center; color: #fff; z-index: 2; box-shadow: 0 8px 30px rgba(0,0,0,.5); animation: sfPop .25s ease-out; }
+#scanFlash.ok { background: rgba(30,160,70,.96); }
+#scanFlash.dup { background: rgba(230,130,0,.96); }
+#scanFlash.bad { background: rgba(200,40,40,.96); }
+#scanFlash .sfIcon { font-size: 64px; line-height: 1; font-weight: 700; }
+#scanFlash .sfTitle { font-size: 22px; font-weight: 800; margin-top: 6px; letter-spacing: .5px; }
+#scanFlash .sfName { font-size: 24px; font-weight: 700; margin-top: 8px; word-break: break-word; }
+#scanFlash .sfSub { font-size: 15px; margin-top: 4px; opacity: .9; }
+@keyframes sfPop { from { transform: translate(-50%, -50%) scale(.7); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+#scanAdded { font-size: 18px; font-weight: 700; }
 .scanTop { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 3px #000; padding: 0 16px; }
 .scanBottom { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; color: #fff; }
 .scanBottom button { padding: 12px 28px; font-size: 17px; }
