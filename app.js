@@ -632,6 +632,7 @@
       var gs = groups[k], old = k && k < today, open = old ? !!openDays[k] : true;
       var done = gs.filter(function (g) { return g.exported; }).length;
       h += '<div class="day' + (old ? ' old' : '') + (open ? ' open' : '') + '" data-day="' + k + '"><div class="dayh">' +
+        '<label class="pickall pickday" title="Chọn tất cả khách ngày này"><input type="checkbox" class="pkd"><span></span></label>' +
         (old ? '<span class="car">' + (open ? '▼' : '▶') + '</span>' : '') +
         '<b>' + esc(dayTitle(k, today)) + '</b><span class="dc">' + gs.length + ' khách' + (done ? ' · ' + (done === gs.length ? 'đã xuất hết' : done + ' đã xuất') : '') + '</span></div>';
       var byN = {};
@@ -653,7 +654,13 @@
     if (!n) { bulkN = 0; $('#bulkRoom').value = ''; bk.querySelectorAll('.bnt').forEach(function (x) { x.classList.remove('on'); }); }
     document.body.style.paddingBottom = (document.querySelector('footer').offsetHeight + 16) + 'px';
     if (all) { all.checked = n > 0 && n === guests.length; all.indeterminate = n > 0 && n < guests.length; }
+    $('#list').querySelectorAll('.day').forEach(function (d) { // ô tick từng ngày
+      var c = d.querySelector('.pkd'); if (!c) return;
+      var ids = dayIds(d), m = ids.filter(function (id) { return sel[id]; }).length;
+      c.checked = m > 0 && m === ids.length; c.indeterminate = m > 0 && m < ids.length;
+    });
   }
+  function dayIds(d) { return Array.prototype.map.call(d.querySelectorAll('.card'), function (c) { return c.getAttribute('data-id'); }); }
   var pendingRender = false;
   function renderSafe() {
     var a = document.activeElement;
@@ -669,6 +676,12 @@
     if (e.target.id === 'pickAll') {
       sel = {}; if (e.target.checked) guests.forEach(function (g) { sel[g.id] = 1; });
       $('#list').querySelectorAll('.pk').forEach(function (c) { c.checked = e.target.checked; });
+      updSel(); return;
+    }
+    if (e.target.classList.contains('pkd')) {
+      var d = e.target.closest('.day'), on = e.target.checked;
+      dayIds(d).forEach(function (id) { if (on) sel[id] = 1; else delete sel[id]; });
+      d.querySelectorAll('.pk').forEach(function (c) { c.checked = on; });
       updSel(); return;
     }
     if (e.target.classList.contains('pk')) {

@@ -85,6 +85,7 @@ footer .fb .primary { flex: 1; font-size: 17px; }
 /* Nhóm theo ngày đến */
 .dayh { display: flex; align-items: baseline; gap: 8px; padding: 10px 4px 8px; font-size: 15px; color: #1f2937; }
 .dayh .dc { font-size: 13px; color: var(--mut); }
+.dayh .pickday { padding: 0 2px 0 8px; align-self: center; }
 .dayh .car { font-size: 11px; color: var(--mut); width: 12px; }
 .day.old .dayh { cursor: pointer; color: var(--mut); -webkit-tap-highlight-color: transparent; }
 .day.old:not(.open) .card { display: none; }
